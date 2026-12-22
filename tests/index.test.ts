@@ -162,7 +162,7 @@ describe('config schema', () => {
       codexCommand: '',
       codexModel: '',
       codexSandbox: 'read-only',
-      codexWorkspace: '',
+      defaultWorkspace: '',
       codexApprovalPolicy: 'on-request',
       museEnabled: true,
       museCommand: '',

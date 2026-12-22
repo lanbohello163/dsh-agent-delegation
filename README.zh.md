@@ -116,13 +116,25 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 | `codexCommand` | 空 | `codex` 可执行文件 / `.cmd` / `.js` 路径；空 = 使用 PATH 中的 `codex` |
 | `codexModel` | 空 | Codex 页面默认模型（也作为 `codex_delegate --model`）；空 = Codex 自身默认 |
 | `codexSandbox` | `workspace-write` | 新 Codex 对话默认沙箱，也传给 `codex exec --sandbox`：`read-only` / `workspace-write` / `danger-full-access` |
-| `codexWorkspace` | 空 | Codex 页面默认工作区；空 = 当前 DSH 工作区，或被页面保存的设置覆盖 |
+| `defaultWorkspace` | 空 | Codex 与 Muse 页面共用的默认工作区；空 = 按下方顺序自动选择。页面里保存的工作区优先于它 |
 | `codexApprovalPolicy` | `on-request` | Codex 页面新对话的默认审批策略：`on-request` / `untrusted` / `never` |
 | `museEnabled` | `true` | 是否启用 Muse 页面与 `muse_delegate` |
 | `museCommand` | 空 | `muse` 路径；空 = 自动定位官方安装器的原生二进制 / PATH |
 | `museApprovalMode` | `allowAll` | `muse_delegate` 一次性调用的审批模式：`allowAll` / `promptUnmatched` / `onRequest` / `denyUnmatched`。Muse 页面的审批模式在页面「设置」里单独配置，默认 `onRequest` |
 | `timeoutSec` | `1800` | 单次委派的超时秒数；`0` = 不设插件级超时 |
 | `maxResultChars` | `12000` | 回传给模型的最大字符数，超出截断并提示 |
+
+### 工作区是怎么选的
+
+默认工作区按以下顺序解析（前者优先）：
+
+1. 页面「设置 → 工作区目录」里保存过的目录（Codex 存在 `~/.dsh/agent-delegation-codex.json`，Muse 存在 `~/.dsh/agent-delegation-muse.json`）；
+2. 插件配置 `defaultWorkspace`（在 DSH 插件 → **Codex 会话与外部 Agent** 的配置里填绝对路径）；
+3. DSH 当前会话的 `workingDirectory`；
+4. DSH 已登记工作区列表里**最新的一个**（`workspaceRegistry.list()` 返回顺序的第一项）；
+5. 进程当前目录。
+
+没有设置 1、2 时，页面会落到第 4 步。你之前看到 `D:\projects\2.28` 就是这个原因——它是当时 DSH 工作区列表中最新的项目（2026-12-22 01:45 UTC 创建/更新），不是写死的。要固定成某个项目，在页面设置里改一次（该 Agent 会记住），或在插件配置里填 `defaultWorkspace`（对所有 Agent 页面生效）。
 
 ## 使用
 

@@ -116,13 +116,25 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 | `codexCommand` | empty | Path to `codex` executable / `.cmd` / `.js`; empty = `codex` on PATH |
 | `codexModel` | empty | Default model for the Codex page (also `--model` for `codex_delegate`); empty = Codex default |
 | `codexSandbox` | `workspace-write` | Default sandbox for new chat threads, and passed to `codex exec --sandbox`: `read-only` / `workspace-write` / `danger-full-access` |
-| `codexWorkspace` | empty | Default workspace for the Codex page; empty = current DSH workspace, overridden by the page's saved setting |
+| `defaultWorkspace` | empty | Default workspace shared by the Codex and Muse pages; empty = automatic (see below). A workspace saved in the page overrides it |
 | `codexApprovalPolicy` | `on-request` | Default approval policy for new Codex chat threads: `on-request` / `untrusted` / `never` |
 | `museEnabled` | `true` | Enable the Muse chat page and `muse_delegate` |
 | `museCommand` | empty | Path to `muse`; empty = auto-locate the official installer's native binary / PATH |
 | `museApprovalMode` | `allowAll` | Approval mode for the one-shot `muse_delegate` tool: `allowAll` / `promptUnmatched` / `onRequest` / `denyUnmatched`. The Muse chat page configures its own approval mode in its settings menu (default `onRequest`) |
 | `timeoutSec` | `1800` | Cooperative timeout per delegation in seconds; `0` = no plugin timeout |
 | `maxResultChars` | `12000` | Maximum characters of the final answer returned to the model; longer answers are truncated with a notice |
+
+### How the workspace is chosen
+
+The default workspace is resolved in this order (first wins):
+
+1. the directory saved by the page's **设置 → 工作区目录** (Codex: `~/.dsh/agent-delegation-codex.json`; Muse: `~/.dsh/agent-delegation-muse.json`);
+2. the plugin config `defaultWorkspace` (set an absolute path under DSH Plugins → **Codex 会话与外部 Agent**);
+3. the DSH session's current `workingDirectory`;
+4. the **most recent** registered DSH workspace (the first item from `workspaceRegistry.list()`);
+5. the process cwd.
+
+Without 1 or 2 the page falls to step 4. That is why you saw `D:\projects\2.28`: it was the newest workspace in DSH's registry (created/updated 2026-12-22 01:45 UTC), not a hardcoded path. To pin a project, change it once in the page settings (remembered per agent) or set `defaultWorkspace` in the plugin config (applies to all agent pages).
 
 ## Usage
 

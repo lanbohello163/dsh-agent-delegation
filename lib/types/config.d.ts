@@ -14,8 +14,8 @@ export interface Config {
     codexModel: string;
     /** Codex sandbox mode: default for new chat threads and `codex exec --sandbox`. */
     codexSandbox: CodexSandboxMode;
-    /** Default workspace directory for the Codex chat page; empty = current DSH workspace. */
-    codexWorkspace: string;
+    /** Default workspace directory for the Codex and Muse chat pages; empty = current DSH workspace (or the most recent registered workspace). */
+    defaultWorkspace: string;
     /** Default approval policy for new Codex chat threads. */
     codexApprovalPolicy: CodexApprovalPolicy;
     /** Register the muse_delegate tool. */

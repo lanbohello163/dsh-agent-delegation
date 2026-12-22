@@ -390,7 +390,7 @@ export class MuseChatService {
       args: ['serve', '--trust-workspace'],
       cwd: this.state.settings.workspace,
       env: { ...process.env },
-      clientInfo: { name: 'dsh_agent_delegation', version: '0.3.2' },
+      clientInfo: { name: 'dsh_agent_delegation', version: '0.3.3' },
       capabilities: { experimentalApi: true },
       onStderr: (chunk: string) => { this.options.logger?.warn?.('agent-delegation: muse stderr: ' + chunk.slice(0, 300)) },
     } as never)

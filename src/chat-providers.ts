@@ -31,7 +31,7 @@ export const CHAT_PROVIDERS: readonly ChatProviderDescriptor[] = [
       defaultModel: settings.codexModel,
       defaultSandbox: settings.codexSandbox,
       defaultApprovalPolicy: settings.codexApprovalPolicy,
-      defaultWorkspace: settings.codexWorkspace,
+      defaultWorkspace: settings.defaultWorkspace,
       resolveWorkspace,
       ...(logger === undefined ? {} : { logger }),
     }),
@@ -42,6 +42,7 @@ export const CHAT_PROVIDERS: readonly ChatProviderDescriptor[] = [
     enabled: settings => settings.museEnabled,
     create: (settings, resolveWorkspace, logger) => new MuseChatService({
       museCommand: settings.museCommand,
+      defaultWorkspace: settings.defaultWorkspace,
       defaultApprovalPolicy: 'onRequest',
       resolveWorkspace,
       ...(logger === undefined ? {} : { logger }),

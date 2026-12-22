@@ -3,6 +3,14 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。每个版本在 `CHANGELOG.md` 中对应一个 `## [x.y.z]` 小节，
 发布工作流会把它提取为 GitHub Release 的说明。
 
+## [0.3.3] - 2026-12-22
+
+### Fixed
+
+- **默认工作区更明确、可配置**：配置项 `codexWorkspace` 改名为通用的 `defaultWorkspace`（Codex 与 Muse 页面共用）。默认解析顺序：页面里保存的工作区 → `defaultWorkspace` 配置 → DSH 当前 `workingDirectory` → DSH `workspaceRegistry.list()` 第一个（最新）工作区 → 进程 cwd。
+- 之前显示 `D:\projects\2.28` 是因为没有显式设置时取了 DSH 工作区列表的最新项（`2.28` 在 2026-12-22 01:45 UTC 创建/更新，排第一），并非写死。文档补充了这条解析顺序与指定方式。
+- Muse 页面此前没有读取插件级默认工作区，现在同样使用 `defaultWorkspace`。
+
 ## [0.3.2] - 2026-12-22
 
 ### Changed
