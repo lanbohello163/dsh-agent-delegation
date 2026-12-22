@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Codex chat and agent delegation",
-    "description": "Use external coding agents directly inside DSH. The Codex chat page (Codex entry in the left sidebar) follows the official codex app-server protocol for multi-turn chats, streaming answers/reasoning/command output, command and file-change approvals, ChatGPT subscription quota, model and reasoning-effort selection, plus a settings menu for workspace, approval policy and sandbox. Also adds the one-shot tools codex_delegate and muse_delegate. Requires Codex CLI (codex) and/or Muse Code CLI (muse) installed and logged in; all surfaces reuse your existing local logins."
+    "description": "Use external coding agents directly inside DSH. The left sidebar provides full Codex and Muse chat pages: multi-turn conversations, streaming answers/reasoning/tool output, command and file-change approvals, subscription quota, model and reasoning-effort selection, plus a settings menu for workspace, approval mode and sandbox. Codex follows the official codex app-server protocol; Muse uses the official @muse-code/sdk (MSP). Also adds the one-shot tools codex_delegate and muse_delegate. Requires Codex CLI (codex) and/or Muse Code CLI (muse login) installed and logged in; every surface reuses your existing local logins."
   }
 }

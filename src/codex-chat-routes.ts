@@ -1,14 +1,18 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { CodexChatService } from './codex-chat.js'
 import type { CodexLoggerLike } from './codex-appserver.js'
-import type { CodexSandboxMode, CodexApprovalPolicy } from './config.js'
 
-/** Plugin-owned loopback HTTP surface for the Codex chat page. */
+/** Plugin-owned loopback HTTP surfaces for the Codex and Muse chat pages. */
 export const CODEX_CHAT_ROUTE_BASE = '/plugins/dsh-agent-delegation'
+export const MUSE_CHAT_ROUTE_BASE = '/plugins/dsh-agent-delegation/muse'
 export const CODEX_CHAT_ROUTES = {
   state: `${CODEX_CHAT_ROUTE_BASE}/state`,
   events: `${CODEX_CHAT_ROUTE_BASE}/events`,
   action: `${CODEX_CHAT_ROUTE_BASE}/action`,
+} as const
+export const MUSE_CHAT_ROUTES = {
+  state: `${MUSE_CHAT_ROUTE_BASE}/state`,
+  events: `${MUSE_CHAT_ROUTE_BASE}/events`,
+  action: `${MUSE_CHAT_ROUTE_BASE}/action`,
 } as const
 
 const MAX_BODY = 1_000_000
@@ -32,6 +36,20 @@ interface InjectedWebContext {
 interface PluginContextLike {
   inject?: (deps: string[], callback: (ctx: InjectedWebContext) => void) => unknown
   effect?: (callback: () => unknown, label?: string) => unknown
+}
+
+/** Structural surface every chat host service (Codex, Muse) provides to the routes. */
+export interface ChatRouteServiceLike {
+  getSnapshot(): unknown
+  ensureReady(): Promise<void>
+  subscribe(listener: (snapshot: any) => void): () => void
+  refresh(): Promise<unknown>
+  saveSettings(patch: Record<string, unknown>): Promise<unknown>
+  newThread(): Promise<unknown>
+  selectThread(threadId: string): Promise<unknown>
+  send(text: string): Promise<unknown>
+  interrupt(): Promise<unknown>
+  answerApproval(id: string, choiceId: string): Promise<unknown>
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -104,17 +122,22 @@ function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
 }
 
 /**
- * Register the state/events/action routes when the profile has a webServer.
- * All routes are loopback-only, require the same-origin page, and POSTs must
- * carry the plugin's own header in addition to JSON content type.
+ * Register state/events/action routes for one chat provider when the profile
+ * has a webServer. All routes are loopback-only, require the same-origin page,
+ * and POSTs must carry the plugin's own header in addition to JSON content type.
  */
-export function registerCodexChatRoutes(
+export function registerChatRoutes(
   ctx: unknown,
-  service: CodexChatService,
-  logger?: CodexLoggerLike,
+  service: ChatRouteServiceLike,
+  options: { basePath: string; label: string; logger?: CodexLoggerLike },
 ): void {
   const pluginCtx = ctx as PluginContextLike
   if (typeof pluginCtx.inject !== 'function') return
+  const routes = {
+    state: `${options.basePath}/state`,
+    events: `${options.basePath}/events`,
+    action: `${options.basePath}/action`,
+  }
   pluginCtx.inject(['webServer'], (webCtx) => {
     const webServer = webCtx.webServer
     if (webServer === undefined || typeof webServer.register !== 'function') return
@@ -177,13 +200,13 @@ export function registerCodexChatRoutes(
       webCtx.effect?.(() => disposer, label)
     }
 
-    register(CODEX_CHAT_ROUTES.state, 'agent-delegation codex chat state', (req, res) => {
+    register(routes.state, `agent-delegation ${options.label} state`, (req, res) => {
       if (!guard(req, res, 'GET')) return
       void service.ensureReady().catch(() => undefined)
       sendJson(res, 200, { ok: true, snapshot: service.getSnapshot() })
     })
 
-    register(CODEX_CHAT_ROUTES.events, 'agent-delegation codex chat events', (req, res) => {
+    register(routes.events, `agent-delegation ${options.label} events`, (req, res) => {
       if (!guard(req, res, 'GET')) return
       res.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
@@ -212,7 +235,7 @@ export function registerCodexChatRoutes(
       void service.ensureReady().catch(() => undefined)
     })
 
-    register(CODEX_CHAT_ROUTES.action, 'agent-delegation codex chat action', async (req, res) => {
+    register(routes.action, `agent-delegation ${options.label} action`, async (req, res) => {
       if (!guard(req, res, 'POST')) return
       try {
         const body = await readJson(req)
@@ -228,8 +251,8 @@ export function registerCodexChatRoutes(
             if (typeof raw.workspace === 'string') patch.workspace = raw.workspace
             if (typeof raw.model === 'string') patch.model = raw.model
             if (typeof raw.effort === 'string') patch.effort = raw.effort
-            if (typeof raw.approvalPolicy === 'string') patch.approvalPolicy = raw.approvalPolicy as CodexApprovalPolicy
-            if (typeof raw.sandbox === 'string') patch.sandbox = raw.sandbox as CodexSandboxMode
+            if (typeof raw.approvalPolicy === 'string') patch.approvalPolicy = raw.approvalPolicy
+            if (typeof raw.sandbox === 'string') patch.sandbox = raw.sandbox
             snapshot = await service.saveSettings(patch)
             break
           }
@@ -265,9 +288,17 @@ export function registerCodexChatRoutes(
         try { client.end() } catch { /* ignore */ }
       }
       clients.clear()
-    }, 'agent-delegation codex chat clients')
-    logger?.info?.('agent-delegation: Codex chat routes registered')
+    }, `agent-delegation ${options.label} clients`)
+    options.logger?.info?.(`agent-delegation: ${options.label} chat routes registered`)
   })
+}
+
+export function registerCodexChatRoutes(ctx: unknown, service: ChatRouteServiceLike, logger?: CodexLoggerLike): void {
+  registerChatRoutes(ctx, service, { basePath: CODEX_CHAT_ROUTE_BASE, label: 'Codex', ...(logger === undefined ? {} : { logger }) })
+}
+
+export function registerMuseChatRoutes(ctx: unknown, service: ChatRouteServiceLike, logger?: CodexLoggerLike): void {
+  registerChatRoutes(ctx, service, { basePath: MUSE_CHAT_ROUTE_BASE, label: 'Muse', ...(logger === undefined ? {} : { logger }) })
 }
 
 export { describe as describeError }

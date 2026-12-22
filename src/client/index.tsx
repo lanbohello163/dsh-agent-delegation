@@ -1,26 +1,105 @@
 import * as React from 'react'
 
 /**
- * Browser half of dsh-agent-delegation: a full Codex chat page (main panel +
- * sidebar entry) backed by the Host's official `codex app-server` client.
+ * Browser half of dsh-agent-delegation: two chat pages (Codex and Muse, main
+ * panel + sidebar entries) backed by their Host services.
  *
  * The page reads one snapshot stream (SSE) from the Host and sends commands
  * through a small loopback-only POST endpoint. All Codex state lives on the
  * Host; this file only renders it.
  */
 
-const BASE = '/plugins/dsh-agent-delegation'
-const PANEL_ID = 'codex-chat'
+const CODEX_BASE = '/plugins/dsh-agent-delegation'
+const MUSE_BASE = `${CODEX_BASE}/muse`
+const CODEX_PANEL_ID = 'codex-chat'
+const MUSE_PANEL_ID = 'muse-chat'
 const ACTION_HEADER = { 'content-type': 'application/json', 'x-dsh-agent-delegation': '1' }
 
 type AnyRec = Record<string, any>
+
+interface ChatOption { value: string; label: string }
+
+interface ChatPageConfig {
+  base: string
+  panelId: string
+  agentName: string
+  backendLabel: string
+  storageLabel: string
+  startingLabel: string
+  welcomeTitle: string
+  welcomeBody: string
+  suggestions: string[]
+  workspaceHint: string
+  modelHint: string
+  approvalOptions: ChatOption[]
+  approvalHint: string
+  sandboxOptions: ChatOption[] | null
+  sandboxHint: string
+}
+
+const CODEX_CONFIG: ChatPageConfig = {
+  base: CODEX_BASE,
+  panelId: CODEX_PANEL_ID,
+  agentName: 'Codex',
+  backendLabel: 'Codex app-server · 官方协议',
+  storageLabel: '会话保存在本机 ~/.codex',
+  startingLabel: '正在启动 codex app-server…',
+  welcomeTitle: '开始一个 Codex 会话',
+  welcomeBody: '直接和本机的 OpenAI Codex 对话：多轮、流式、工具调用可见、越界操作可审批。使用你现有的 Codex 登录，不需要 API Key。',
+  suggestions: [
+    '帮我看看这个工作区的代码结构，给我一个概览',
+    '读取 README，指出可以改进的地方',
+    '运行测试，并修复失败的测试',
+  ],
+  workspaceHint: 'Codex 在这个目录里读写文件（绝对路径）。切换工作区会重置当前对话视图。',
+  modelHint: '来自本机 Codex 的 model/list，表示你的订阅可用模型。',
+  approvalOptions: [
+    { value: 'on-request', label: 'on-request · 需要时询问（推荐）' },
+    { value: 'untrusted', label: 'untrusted · 严格，多数操作需批准' },
+    { value: 'never', label: 'never · 从不询问（危险）' },
+  ],
+  approvalHint: '审批请求会显示在页面底部，由你选择允许一次、本会话允许或拒绝。',
+  sandboxOptions: [
+    { value: 'workspace-write', label: 'workspace-write · 仅工作区可写' },
+    { value: 'read-only', label: 'read-only · 只读' },
+    { value: 'danger-full-access', label: 'danger-full-access · 完全访问（谨慎）' },
+  ],
+  sandboxHint: '使用 Codex 原生沙箱；越界操作会触发审批请求（除非审批策略为 never）。',
+}
+
+const MUSE_CONFIG: ChatPageConfig = {
+  base: MUSE_BASE,
+  panelId: MUSE_PANEL_ID,
+  agentName: 'Muse',
+  backendLabel: 'Muse Code · 官方 @muse-code/sdk（MSP）',
+  storageLabel: '会话保存在本机 Muse 数据目录',
+  startingLabel: '正在启动 muse serve…',
+  welcomeTitle: '开始一个 Muse Code 会话',
+  welcomeBody: '直接和本机的 Meta Muse Code 对话：多轮、流式、工具调用可见、需要时审批。使用你现有的 Muse Code 登录（muse login），可查看订阅额度并切换模型。',
+  suggestions: [
+    '帮我看看这个工作区的代码结构，给我一个概览',
+    '读取 README，指出可以改进的地方',
+    '运行测试，并修复失败的测试',
+  ],
+  workspaceHint: 'Muse 在这个目录里读写文件（绝对路径）。切换工作区会重置当前对话视图。',
+  modelHint: '来自本机 Muse Code 的模型目录（listModels），选择你的订阅可用模型。',
+  approvalOptions: [
+    { value: 'onRequest', label: 'onRequest · 逐项询问（推荐）' },
+    { value: 'promptUnmatched', label: 'promptUnmatched · 未匹配规则时询问' },
+    { value: 'allowAll', label: 'allowAll · 自动允许（Muse 沙箱仍生效）' },
+    { value: 'denyUnmatched', label: 'denyUnmatched · 拒绝未匹配的工具' },
+  ],
+  approvalHint: 'Muse 的工具审批模式；审批请求会显示在页面底部，由你本人选择。',
+  sandboxOptions: null,
+  sandboxHint: '',
+}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-async function postAction(action: string, extra: AnyRec = {}): Promise<any> {
-  const response = await fetch(`${BASE}/action`, {
+async function postAction(base: string, action: string, extra: AnyRec = {}): Promise<any> {
+  const response = await fetch(`${base}/action`, {
     method: 'POST',
     credentials: 'same-origin',
     cache: 'no-store',
@@ -288,7 +367,7 @@ const CSS = `
 }
 `
 
-function QuotaBar({ snapshot }: { snapshot: AnyRec }): React.ReactElement {
+function QuotaBar({ snapshot, fallbackName }: { snapshot: AnyRec; fallbackName: string }): React.ReactElement {
   const account = snapshot.account
   const rate = snapshot.rateLimits
   const plan = planLabel(account?.planType ?? rate?.planType)
@@ -304,7 +383,10 @@ function QuotaBar({ snapshot }: { snapshot: AnyRec }): React.ReactElement {
   return React.createElement('div', { className: 'ad-quota' },
     React.createElement('span', { className: 'ad-quota-account', title: account?.email ?? undefined },
       React.createElement('span', { className: 'ad-dot ' + (snapshot.ready ? 'is-ok' : snapshot.phase === 'error' ? 'is-err' : '') }),
-      account?.type === 'chatgpt' ? 'ChatGPT' : account?.type === 'apiKey' ? 'OpenAI API Key' : account?.type ?? 'Codex',
+      account?.type === 'chatgpt' ? 'ChatGPT'
+        : account?.type === 'apiKey' ? 'OpenAI API Key'
+          : account?.type === 'muse' ? 'Muse'
+            : account?.type ?? fallbackName,
       account?.email ? React.createElement('span', { style: { opacity: .75, fontWeight: 400 } }, `· ${account.email}`) : null,
     ),
     plan ? React.createElement('span', { className: 'ad-quota-plan' }, plan) : null,
@@ -349,7 +431,7 @@ function ReasoningView({ item }: { item: AnyRec }): React.ReactElement | null {
 
 function CommandView({ item }: { item: AnyRec }): React.ReactElement {
   const status = String(item.status ?? 'inProgress')
-  const label = status === 'inProgress' ? '运行中' : status === 'completed' ? '已完成' : status === 'failed' ? '失败' : status === 'declined' ? '已拒绝' : status
+  const label = status === 'inProgress' ? '运行中' : status === 'completed' ? '已完成' : status === 'failed' ? '失败' : status === 'declined' ? '已拒绝' : status === 'cancelled' ? '已取消' : status
   const cls = status === 'completed' ? 'is-ok' : status === 'failed' || status === 'declined' ? 'is-err' : ''
   const output = typeof item.aggregatedOutput === 'string' ? item.aggregatedOutput : ''
   const command = String(item.command ?? '')
@@ -398,7 +480,8 @@ function FileChangeView({ item }: { item: AnyRec }): React.ReactElement {
 
 function ToolGeneric({ item }: { item: AnyRec }): React.ReactElement {
   const type = String(item.type ?? 'item')
-  const title = type === 'mcpToolCall' ? `MCP · ${String(item.server ?? '')} / ${String(item.tool ?? '')}`
+  const title = type === 'museEvent' ? `Muse · ${String(item.kind ?? '事件')}`
+    : type === 'mcpToolCall' ? `MCP · ${String(item.server ?? '')} / ${String(item.tool ?? '')}`
     : type === 'dynamicToolCall' ? `工具 · ${String(item.tool ?? '')}`
       : type === 'webSearch' ? '网页搜索'
         : type === 'collabAgentToolCall' ? `协作 Agent · ${String(item.tool ?? '')}`
@@ -411,6 +494,7 @@ function ToolGeneric({ item }: { item: AnyRec }): React.ReactElement {
   const status = typeof item.status === 'string' ? item.status : ''
   const detail = typeof item.error === 'string' ? item.error
     : item.error && typeof item.error === 'object' && typeof item.error.message === 'string' ? item.error.message
+      : typeof item.text === 'string' && item.text.length > 0 ? item.text
       : typeof item.result === 'string' ? item.result
         : item.result ? JSON.stringify(item.result)
           : type === 'webSearch' ? JSON.stringify(item).slice(0, 1200)
@@ -424,7 +508,7 @@ function ToolGeneric({ item }: { item: AnyRec }): React.ReactElement {
   )
 }
 
-function ItemView({ item }: { item: AnyRec }): React.ReactElement | null {
+function ItemView({ item, agentName }: { item: AnyRec; agentName: string }): React.ReactElement | null {
   switch (item.type) {
     case 'userMessage': {
       const text = itemText(item)
@@ -436,11 +520,11 @@ function ItemView({ item }: { item: AnyRec }): React.ReactElement | null {
       return React.createElement('div', { className: 'ad-agent' },
         commentary
           ? React.createElement('div', { className: 'ad-agent-commentary' },
-              React.createElement('div', { className: 'ad-role' }, 'Codex · 过程'),
+              React.createElement('div', { className: 'ad-role' }, `${agentName} · 过程`),
               text ? React.createElement(MarkdownLite, { text }) : React.createElement('span', { className: 'ad-typing' }, '正在思考…'),
             )
           : React.createElement(React.Fragment, null,
-              React.createElement('div', { className: 'ad-role' }, 'Codex'),
+              React.createElement('div', { className: 'ad-role' }, agentName),
               text ? React.createElement(MarkdownLite, { text }) : React.createElement('span', { className: 'ad-typing' }, React.createElement('span', { className: 'ad-spinner' }), '正在生成…'),
             ),
       )
@@ -454,7 +538,7 @@ function ItemView({ item }: { item: AnyRec }): React.ReactElement | null {
     }
     case 'hookPrompt': return null
     default: {
-      if (['mcpToolCall', 'dynamicToolCall', 'webSearch', 'collabAgentToolCall', 'contextCompaction', 'enteredReviewMode', 'exitedReviewMode', 'functionCallOutput', 'subAgentActivity', 'imageView'].includes(String(item.type))) {
+      if (['mcpToolCall', 'dynamicToolCall', 'webSearch', 'collabAgentToolCall', 'contextCompaction', 'enteredReviewMode', 'exitedReviewMode', 'functionCallOutput', 'subAgentActivity', 'imageView', 'museEvent'].includes(String(item.type))) {
         return React.createElement(ToolGeneric, { item })
       }
       return React.createElement(ToolGeneric, { item })
@@ -462,12 +546,12 @@ function ItemView({ item }: { item: AnyRec }): React.ReactElement | null {
   }
 }
 
-function TurnView({ turn, index }: { turn: AnyRec; index: number }): React.ReactElement {
+function TurnView({ turn, index, agentName }: { turn: AnyRec; index: number; agentName: string }): React.ReactElement {
   const items = Array.isArray(turn.items) ? turn.items : []
   return React.createElement('div', { className: 'ad-turn', 'data-turn': turn.id },
-    items.map((item: AnyRec, itemIndex: number) => React.createElement(ItemView, { key: String(item.id ?? `${turn.id}-${itemIndex}`), item })),
+    items.map((item: AnyRec, itemIndex: number) => React.createElement(ItemView, { key: String(item.id ?? `${turn.id}-${itemIndex}`), item, agentName })),
     turn.status === 'inProgress' && items.length === 0
-      ? React.createElement('div', { className: 'ad-typing' }, React.createElement('span', { className: 'ad-spinner' }), 'Codex 正在开始…')
+      ? React.createElement('div', { className: 'ad-typing' }, React.createElement('span', { className: 'ad-spinner' }), `${agentName} 正在开始…`)
       : null,
     turn.error
       ? React.createElement('div', { className: 'ad-turn-error' }, `回合失败：${turn.error}`)
@@ -500,8 +584,9 @@ function ApprovalCard({ approval, busy, onChoose }: { approval: AnyRec; busy: bo
   )
 }
 
-function SettingsModal({ snapshot, onClose, onSave, saving, error }: {
+function SettingsModal({ snapshot, config, onClose, onSave, saving, error }: {
   snapshot: AnyRec
+  config: ChatPageConfig
   onClose: () => void
   onSave: (settings: AnyRec) => void
   saving: boolean
@@ -523,8 +608,8 @@ function SettingsModal({ snapshot, onClose, onSave, saving, error }: {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, saving])
   return React.createElement('div', { className: 'ad-modal-backdrop', onMouseDown: closeOnBackdrop },
-    React.createElement('div', { className: 'ad-modal', role: 'dialog', 'aria-modal': true, 'aria-label': 'Codex 设置' },
-      React.createElement('h3', null, 'Codex 设置'),
+    React.createElement('div', { className: 'ad-modal', role: 'dialog', 'aria-modal': true, 'aria-label': `${config.agentName} 设置` },
+      React.createElement('h3', null, `${config.agentName} 设置`),
       React.createElement('p', { className: 'ad-modal-sub' }, '更改立即保存；模型、推理强度、审批策略和沙箱从下一回合起生效，工作区变更会新建对话列表。'),
       React.createElement('div', { className: 'ad-field' },
         React.createElement('label', { htmlFor: 'ad-workspace' }, '工作区目录'),
@@ -532,7 +617,7 @@ function SettingsModal({ snapshot, onClose, onSave, saving, error }: {
           id: 'ad-workspace', className: 'ad-input', value: String(form.workspace ?? ''), spellCheck: false,
           onChange: (event: React.ChangeEvent<HTMLInputElement>) => set('workspace', event.target.value),
         }),
-        React.createElement('div', { className: 'ad-field-hint' }, 'Codex 在这个目录里读写文件（绝对路径）。切换工作区会重置当前对话视图。'),
+        React.createElement('div', { className: 'ad-field-hint' }, config.workspaceHint),
       ),
       React.createElement('div', { className: 'ad-field-row' },
         React.createElement('div', { className: 'ad-field' },
@@ -547,7 +632,7 @@ function SettingsModal({ snapshot, onClose, onSave, saving, error }: {
               setForm((current: AnyRec) => ({ ...current, model: id, effort }))
             },
           }, models.map((model: AnyRec) => React.createElement('option', { key: model.id, value: model.id }, model.displayName || model.id))),
-          React.createElement('div', { className: 'ad-field-hint' }, '来自本机 Codex 的 model/list，表示你的订阅可用模型。'),
+          React.createElement('div', { className: 'ad-field-hint' }, config.modelHint),
         ),
         React.createElement('div', { className: 'ad-field' },
           React.createElement('label', { htmlFor: 'ad-effort' }, '推理强度'),
@@ -558,31 +643,25 @@ function SettingsModal({ snapshot, onClose, onSave, saving, error }: {
           React.createElement('div', { className: 'ad-field-hint' }, '模型支持的 reasoning effort 列表。'),
         ),
       ),
-      React.createElement('div', { className: 'ad-field-row' },
+      React.createElement('div', { className: 'ad-field-row', style: config.sandboxOptions === null ? { gridTemplateColumns: '1fr' } : undefined },
         React.createElement('div', { className: 'ad-field' },
-          React.createElement('label', { htmlFor: 'ad-approval' }, '审批策略'),
+          React.createElement('label', { htmlFor: 'ad-approval' }, config.agentName === 'Muse' ? '审批模式' : '审批策略'),
           React.createElement('select', {
-            id: 'ad-approval', className: 'ad-select', style: { maxWidth: 'none', width: '100%' }, value: String(form.approvalPolicy ?? 'on-request'),
+            id: 'ad-approval', className: 'ad-select', style: { maxWidth: 'none', width: '100%' }, value: String(form.approvalPolicy ?? config.approvalOptions[0]?.value ?? ''),
             onChange: (event: React.ChangeEvent<HTMLSelectElement>) => set('approvalPolicy', event.target.value),
-          },
-            React.createElement('option', { value: 'on-request' }, 'on-request · 需要时询问（推荐）'),
-            React.createElement('option', { value: 'untrusted' }, 'untrusted · 严格，多数操作需批准'),
-            React.createElement('option', { value: 'never' }, 'never · 从不询问（危险）'),
-          ),
-          React.createElement('div', { className: 'ad-field-hint' }, '审批请求会显示在页面底部，由你选择允许一次、本会话允许或拒绝。'),
+          }, config.approvalOptions.map(option => React.createElement('option', { key: option.value, value: option.value }, option.label))),
+          React.createElement('div', { className: 'ad-field-hint' }, config.approvalHint),
         ),
-        React.createElement('div', { className: 'ad-field' },
-          React.createElement('label', { htmlFor: 'ad-sandbox' }, '沙箱'),
-          React.createElement('select', {
-            id: 'ad-sandbox', className: 'ad-select', style: { maxWidth: 'none', width: '100%' }, value: String(form.sandbox ?? 'workspace-write'),
-            onChange: (event: React.ChangeEvent<HTMLSelectElement>) => set('sandbox', event.target.value),
-          },
-            React.createElement('option', { value: 'workspace-write' }, 'workspace-write · 仅工作区可写'),
-            React.createElement('option', { value: 'read-only' }, 'read-only · 只读'),
-            React.createElement('option', { value: 'danger-full-access' }, 'danger-full-access · 完全访问（谨慎）'),
-          ),
-          React.createElement('div', { className: 'ad-field-hint' }, '使用 Codex 原生沙箱；越界操作会触发审批请求（除非审批策略为 never）。'),
-        ),
+        config.sandboxOptions === null
+          ? null
+          : React.createElement('div', { className: 'ad-field' },
+              React.createElement('label', { htmlFor: 'ad-sandbox' }, '沙箱'),
+              React.createElement('select', {
+                id: 'ad-sandbox', className: 'ad-select', style: { maxWidth: 'none', width: '100%' }, value: String(form.sandbox ?? 'workspace-write'),
+                onChange: (event: React.ChangeEvent<HTMLSelectElement>) => set('sandbox', event.target.value),
+              }, config.sandboxOptions.map(option => React.createElement('option', { key: option.value, value: option.value }, option.label))),
+              React.createElement('div', { className: 'ad-field-hint' }, config.sandboxHint),
+            ),
       ),
       error ? React.createElement('div', { className: 'ad-banner is-error' }, React.createElement('span', null, error)) : null,
       React.createElement('div', { className: 'ad-modal-actions' },
@@ -596,7 +675,7 @@ function SettingsModal({ snapshot, onClose, onSave, saving, error }: {
   )
 }
 
-function CodexChatPage(): React.ReactElement {
+function ChatPage({ config }: { config: ChatPageConfig }): React.ReactElement {
   const [snapshot, setSnapshot] = React.useState<AnyRec | null>(null)
   const [draft, setDraft] = React.useState('')
   const [pending, setPending] = React.useState('')
@@ -621,7 +700,7 @@ function CodexChatPage(): React.ReactElement {
   React.useEffect(() => {
     let source: EventSource | undefined
     let cancelled = false
-    fetch(`${BASE}/state`, { credentials: 'same-origin', cache: 'no-store' })
+    fetch(`${config.base}/state`, { credentials: 'same-origin', cache: 'no-store' })
       .then(async response => {
         if (!response.ok) throw new Error(`状态请求失败（HTTP ${response.status}）`)
         return response.json()
@@ -629,7 +708,7 @@ function CodexChatPage(): React.ReactElement {
       .then((payload: AnyRec) => { if (!cancelled) applySnapshot(payload?.snapshot) })
       .catch((error: unknown) => { if (!cancelled) setConnectionError(errorText(error)) })
     try {
-      source = new EventSource(`${BASE}/events`)
+      source = new EventSource(`${config.base}/events`)
       source.onmessage = (event: MessageEvent) => {
         try { applySnapshot(JSON.parse(String(event.data))) } catch { /* ignore malformed frame */ }
       }
@@ -661,7 +740,7 @@ function CodexChatPage(): React.ReactElement {
     setPending(pendingKey)
     setActionError('')
     try {
-      const payload = await postAction(name, extra)
+      const payload = await postAction(config.base, name, extra)
       if (payload?.snapshot) applySnapshot(payload.snapshot)
       return true
     } catch (error) {
@@ -705,7 +784,7 @@ function CodexChatPage(): React.ReactElement {
     setSettingsSaving(true)
     setSettingsError('')
     try {
-      const payload = await postAction('saveSettings', {
+      const payload = await postAction(config.base, 'saveSettings', {
         settings: {
           workspace: form.workspace,
           model: form.model,
@@ -751,11 +830,11 @@ function CodexChatPage(): React.ReactElement {
         React.createElement('div', { className: 'ad-side-head' },
           React.createElement('span', { className: 'ad-brand' },
             React.createElement('span', { className: 'ad-brand-mark' }, React.createElement(Glyph, { size: 16 })),
-            'Codex',
+            config.agentName,
           ),
           React.createElement('button', {
             type: 'button', className: 'ad-new', disabled: busy || pending !== '',
-            onClick: () => { void act('newThread') }, title: '新建 Codex 对话',
+            onClick: () => { void act('newThread') }, title: `新建 ${config.agentName} 对话`,
           }, React.createElement(IconPlus), '新对话'),
         ),
         React.createElement('div', { className: 'ad-side-work', title: snapshotValue.settings?.workspace },
@@ -764,7 +843,7 @@ function CodexChatPage(): React.ReactElement {
         ),
         React.createElement('div', { className: 'ad-thread-list' },
           threads.length === 0
-            ? React.createElement('div', { className: 'ad-side-empty' }, '还没有这个工作区的 Codex 对话。发送第一条消息即可开始。')
+            ? React.createElement('div', { className: 'ad-side-empty' }, `还没有这个工作区的 ${config.agentName} 对话。发送第一条消息即可开始。`)
             : threads.map((thread: AnyRec) => React.createElement('button', {
                 key: thread.id, type: 'button',
                 className: 'ad-thread' + (thread.id === snapshotValue.activeThreadId ? ' is-active' : ''),
@@ -782,8 +861,8 @@ function CodexChatPage(): React.ReactElement {
               )),
         ),
         React.createElement('div', { className: 'ad-side-foot' },
-          React.createElement('span', null, 'Codex app-server · 官方协议'),
-          React.createElement('span', null, '会话保存在本机 ~/.codex'),
+          React.createElement('span', null, config.backendLabel),
+          React.createElement('span', null, config.storageLabel),
         ),
       ),
       React.createElement('main', { className: 'ad-main' },
@@ -797,7 +876,7 @@ function CodexChatPage(): React.ReactElement {
             threads.length > 0
               ? React.createElement('select', {
                   className: 'ad-select ad-mobile-only', style: { maxWidth: '140px' }, value: String(snapshotValue.activeThreadId ?? ''),
-                  'aria-label': '切换对话', title: '切换 Codex 对话',
+                  'aria-label': '切换对话', title: `切换 ${config.agentName} 对话`,
                   onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
                     const threadId = event.target.value
                     if (threadId.length > 0) void act('selectThread', { threadId })
@@ -808,13 +887,13 @@ function CodexChatPage(): React.ReactElement {
                 )
               : null,
             React.createElement('button', {
-              type: 'button', className: 'ad-btn ad-mobile-only', title: '新建 Codex 对话', disabled: busy || pending !== '',
+              type: 'button', className: 'ad-btn ad-mobile-only', title: `新建 ${config.agentName} 对话`, disabled: busy || pending !== '',
               onClick: () => { void act('newThread') },
             }, React.createElement(IconPlus), '新对话'),
             models.length > 0
               ? React.createElement('select', {
-                  className: 'ad-select', value: String(snapshotValue.settings?.model ?? ''), 'aria-label': 'Codex 模型',
-                  title: selectedModel?.description || '选择 Codex 模型',
+                  className: 'ad-select', value: String(snapshotValue.settings?.model ?? ''), 'aria-label': `${config.agentName} 模型`,
+                  title: selectedModel?.description || `选择 ${config.agentName} 模型`,
                   onChange: (event: React.ChangeEvent<HTMLSelectElement>) => { void changeModel(event.target.value) },
                 }, models.map((model: AnyRec) => React.createElement('option', { key: model.id, value: model.id }, model.displayName || model.id)))
               : null,
@@ -834,7 +913,7 @@ function CodexChatPage(): React.ReactElement {
             }, React.createElement(IconGear), '设置'),
           ),
         ),
-        snapshot !== null ? React.createElement(QuotaBar, { snapshot: snapshotValue }) : null,
+        snapshot !== null ? React.createElement(QuotaBar, { snapshot: snapshotValue, fallbackName: config.agentName }) : null,
         React.createElement('div', {
           className: 'ad-scroll', ref: scrollRef,
           onScroll: (event: React.UIEvent<HTMLDivElement>) => {
@@ -845,37 +924,31 @@ function CodexChatPage(): React.ReactElement {
           snapshot === null
             ? connectionError
               ? React.createElement('div', { className: 'ad-welcome' },
-                  React.createElement('h2', null, '无法连接到 Codex 页面服务'),
+                  React.createElement('h2', null, `无法连接到 ${config.agentName} 页面服务`),
                   React.createElement('p', null, connectionError),
                   React.createElement('p', { style: { fontSize: '11.5px' } }, '页面可能尚未完成认证，或插件刚重载。刷新页面后重试；若仍失败请查看 DSH 日志。'),
                   React.createElement('button', { type: 'button', className: 'ad-btn ad-btn-primary', onClick: () => window.location.reload() }, '重新加载'),
                 )
-              : React.createElement('div', { className: 'ad-welcome' }, React.createElement('span', { className: 'ad-spinner' }), React.createElement('p', null, '正在连接 Codex…'))
+              : React.createElement('div', { className: 'ad-welcome' }, React.createElement('span', { className: 'ad-spinner' }), React.createElement('p', null, `正在连接 ${config.agentName}…`))
             : turns.length === 0
               ? React.createElement('div', { className: 'ad-welcome' },
                   React.createElement('div', { className: 'ad-welcome-mark' }, React.createElement(Glyph, { size: 26 })),
-                  React.createElement('h2', null, '开始一个 Codex 会话'),
-                  React.createElement('p', null,
-                    '直接和本机的 OpenAI Codex 对话：多轮、流式、工具调用可见、越界操作可审批。使用你现有的 Codex 登录，不需要 API Key。',
-                  ),
+                  React.createElement('h2', null, config.welcomeTitle),
+                  React.createElement('p', null, config.welcomeBody),
                   React.createElement('p', { style: { fontSize: '11.5px' } },
                     ready
                       ? `当前模型 ${selectedModel?.displayName ?? snapshotValue.settings?.model ?? '默认'} · 工作区 ${snapshotValue.settings?.workspace ?? ''}`
-                      : snapshotValue.phase === 'error' ? `连接失败：${snapshotValue.error ?? '未知错误'}` : '正在启动 codex app-server…',
+                      : snapshotValue.phase === 'error' ? `连接失败：${snapshotValue.error ?? '未知错误'}` : config.startingLabel,
                   ),
                   React.createElement('div', { className: 'ad-suggestions' },
-                    [
-                      '帮我看看这个工作区的代码结构，给我一个概览',
-                      '读取 README，指出可以改进的地方',
-                      '运行测试，并修复失败的测试',
-                    ].map(suggestion => React.createElement('button', {
+                    config.suggestions.map(suggestion => React.createElement('button', {
                       key: suggestion, type: 'button', className: 'ad-suggestion', disabled: !ready || busy,
                       onClick: () => { setDraft(suggestion); textareaRef.current?.focus() },
                     }, suggestion)),
                   ),
                 )
               : React.createElement('div', { className: 'ad-inner' },
-                  turns.map((turn: AnyRec, index: number) => React.createElement(TurnView, { key: turn.id ?? index, turn, index })),
+                  turns.map((turn: AnyRec, index: number) => React.createElement(TurnView, { key: turn.id ?? index, turn, index, agentName: config.agentName })),
                 ),
         ),
         React.createElement('div', { className: 'ad-dock' },
@@ -919,7 +992,7 @@ function CodexChatPage(): React.ReactElement {
             React.createElement('div', { className: 'ad-composer' },
               React.createElement('textarea', {
                 className: 'ad-textarea', ref: textareaRef,
-                placeholder: busy ? 'Codex 正在回复…（可用下方按钮停止）' : (isZh ? '给 Codex 发消息…（Enter 发送，Shift+Enter 换行）' : 'Message Codex… (Enter to send, Shift+Enter for newline)'),
+                placeholder: busy ? `${config.agentName} 正在回复…（可用下方按钮停止）` : (isZh ? `给 ${config.agentName} 发消息…（Enter 发送，Shift+Enter 换行）` : `Message ${config.agentName}… (Enter to send, Shift+Enter for newline)`),
                 value: draft,
                 rows: 2,
                 onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => setDraft(event.target.value),
@@ -929,7 +1002,7 @@ function CodexChatPage(): React.ReactElement {
                 React.createElement('div', { className: 'ad-composer-meta' },
                   spinner ? React.createElement('span', { className: 'ad-spinner' }) : null,
                   React.createElement('span', null,
-                    busy ? 'Codex 正在运行' : ready ? '就绪' : snapshotValue.phase === 'error' ? '未连接' : '连接中…',
+                    busy ? `${config.agentName} 正在运行` : ready ? '就绪' : snapshotValue.phase === 'error' ? '未连接' : '连接中…',
                   ),
                   snapshotValue.tokenUsage
                     ? React.createElement('span', null,
@@ -957,6 +1030,7 @@ function CodexChatPage(): React.ReactElement {
         settingsOpen
           ? React.createElement(SettingsModal, {
               snapshot: snapshotValue,
+              config,
               onClose: () => { if (!settingsSaving) setSettingsOpen(false) },
               onSave: (form: AnyRec) => { void saveSettingsSafe(form) },
               saving: settingsSaving,
@@ -968,24 +1042,38 @@ function CodexChatPage(): React.ReactElement {
   )
 }
 
+function CodexChatPage(): React.ReactElement {
+  return React.createElement(ChatPage, { config: CODEX_CONFIG })
+}
+
+function MuseChatPage(): React.ReactElement {
+  return React.createElement(ChatPage, { config: MUSE_CONFIG })
+}
+
 function apply(ctx: AnyRec): void {
   ctx.slots.inject('main', function* () {
-    yield ctx.slots.register({
-      name: 'main',
-      key: PANEL_ID,
-    }, CodexChatPage)
+    yield ctx.slots.register({ name: 'main', key: CODEX_PANEL_ID }, CodexChatPage)
+    yield ctx.slots.register({ name: 'main', key: MUSE_PANEL_ID }, MuseChatPage)
   })
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist',
-    id: PANEL_ID,
-    order: -10,
-    label: () => 'Codex',
-  }, SidebarIcon))
+  ctx.slots.inject('sidebar.panellist', function* () {
+    yield ctx.slots.register({
+      name: 'sidebar.panellist',
+      id: CODEX_PANEL_ID,
+      order: -10,
+      label: () => 'Codex',
+    }, SidebarIcon)
+    yield ctx.slots.register({
+      name: 'sidebar.panellist',
+      id: MUSE_PANEL_ID,
+      order: -9,
+      label: () => 'Muse',
+    }, SidebarIcon)
+  })
 }
 
 export { apply }
 export const inject = ['slots']
-export { CodexChatPage }
+export { CodexChatPage, MuseChatPage }
 
 declare global {
   interface Window {

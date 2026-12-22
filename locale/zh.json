@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Codex 会话与外部 Agent",
-    "description": "在 DSH 里直接使用外部编程 Agent。Codex 会话页面（左侧边栏 Codex）通过官方 codex app-server 协议提供多轮对话、流式回答/思考/命令输出、命令与文件改动审批、ChatGPT 订阅额度显示、模型与推理强度选择，以及工作区/审批策略/沙箱设置菜单。另提供 codex_delegate 与 muse_delegate 两个一次性委派工具。需要本机已安装并登录 Codex CLI（codex）和/或 Muse Code CLI（muse）；Codex 页面与一次性工具都沿用本机登录态。"
+    "description": "在 DSH 里直接使用外部编程 Agent。左侧边栏提供 Codex 与 Muse 两个完整会话页面：多轮对话、流式回答/思考/工具输出、命令与文件改动审批、订阅额度显示、模型与推理强度选择，以及工作区/审批模式/沙箱设置菜单。Codex 走官方 codex app-server 协议，Muse 走官方 @muse-code/sdk（MSP）；另提供 codex_delegate 与 muse_delegate 两个一次性委派工具。需要本机已安装并登录 Codex CLI（codex）和/或 Muse Code CLI（muse login）；所有页面与工具都沿用本机登录态。"
   }
 }

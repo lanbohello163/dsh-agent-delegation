@@ -18,7 +18,8 @@ import { Config, DEFAULT_CONFIG, type Config as ConfigType } from './config.js'
 import { DelegationError, runCodex } from './codex-run.js'
 import { runMuse } from './muse-run.js'
 import { CodexChatService } from './codex-chat.js'
-import { registerCodexChatRoutes } from './codex-chat-routes.js'
+import { registerCodexChatRoutes, registerMuseChatRoutes } from './codex-chat-routes.js'
+import { MuseChatService } from './muse-chat.js'
 
 export { Config } from './config.js'
 export { DEFAULT_CONFIG } from './config.js'
@@ -30,6 +31,9 @@ export { CodexAppServerClient } from './codex-appserver.js'
 export { CodexChatService, approvalChoices, sandboxPolicyFor } from './codex-chat.js'
 export type { CodexChatSettings, CodexChatSnapshot, CodexChatServiceOptions } from './codex-chat.js'
 export { registerCodexChatRoutes } from './codex-chat-routes.js'
+export { registerMuseChatRoutes, registerChatRoutes } from './codex-chat-routes.js'
+export { MuseChatService } from './muse-chat.js'
+export type { MuseChatSettings, MuseChatSnapshot, MuseChatServiceOptions } from './muse-chat.js'
 
 export const name = 'agent-delegation'
 export const inject = ['tools']
@@ -117,6 +121,44 @@ export function apply(ctx: Context, config: ConfigType = DEFAULTS): void {
     const effect = (ctx as unknown as { effect?: (callback: () => unknown) => unknown }).effect
     if (typeof effect === 'function') effect(() => () => { void service.dispose() })
     registerCodexChatRoutes(ctx, service, ctx.logger)
+  }
+
+  // The Muse chat page uses the same browser/HTTP surface but its own host
+  // service, backed by the official @muse-code/sdk (MSP) over `muse serve`.
+  if (settings.museEnabled && typeof (ctx as unknown as { inject?: unknown }).inject === 'function') {
+    const museService = new MuseChatService({
+      museCommand: settings.museCommand,
+      defaultApprovalPolicy: 'onRequest',
+      resolveWorkspace: () => {
+        try {
+          const value = (ctx as unknown as { get?: (name: string) => unknown }).get?.('workingDirectory') as
+            | { get?: () => unknown }
+            | undefined
+          const cwd = value?.get?.()
+          return typeof cwd === 'string' ? cwd : undefined
+        } catch {
+          /* try the workspace registry below */
+        }
+        try {
+          const registry = (ctx as unknown as { get?: (name: string) => unknown }).get?.('workspaceRegistry') as
+            | { list?: () => Array<{ path?: unknown }> }
+            | undefined
+          const workspaces = registry?.list?.()
+          if (Array.isArray(workspaces)) {
+            for (const workspace of workspaces) {
+              if (typeof workspace.path === 'string' && workspace.path.length > 0) return workspace.path
+            }
+          }
+        } catch {
+          /* fall through */
+        }
+        return undefined
+      },
+      ...(ctx.logger === undefined ? {} : { logger: ctx.logger }),
+    })
+    const effect = (ctx as unknown as { effect?: (callback: () => unknown) => unknown }).effect
+    if (typeof effect === 'function') effect(() => () => { void museService.dispose() })
+    registerMuseChatRoutes(ctx, museService, ctx.logger)
   }
 
   if (settings.codexEnabled) {

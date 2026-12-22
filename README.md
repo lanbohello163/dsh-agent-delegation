@@ -1,6 +1,6 @@
 # dsh-agent-delegation
 
-Use external coding agents directly inside **DeepSeek Harness (DSH)**. Since v0.2 the plugin includes a full **Codex chat page** (multi-turn threads, streaming events, approvals, subscription quota, model selection and a settings menu) alongside the two one-shot delegation tools:
+Use external coding agents directly inside **DeepSeek Harness (DSH)**. Since v0.3 the plugin includes full **Codex** and **Muse** chat pages (multi-turn threads, streaming events, approvals, subscription quota, model selection and a settings menu) alongside the two one-shot delegation tools:
 
 | Tool | Backend | Official interface |
 |---|---|---|
@@ -23,9 +23,23 @@ After installing and enabling the bundle, the left sidebar shows a **Codex** ent
 
 Under the hood it starts **one long-lived official `codex app-server` child process** (stdio JSON-RPC 2.0) — the same official protocol Orca's Codex Chat mode uses (`initialize`, `thread/start`, `turn/start`, `turn/interrupt`, `model/list`, `account/rateLimits/read`, …). It uses your existing `~/.codex` login/config; no token copying, browser automation or private APIs.
 
+## Muse chat page (new in 0.3.0)
+
+After enabling, the left sidebar also shows **Muse** (below **Codex**). It shares the same UI as the Codex page, backed by the official **`@muse-code/sdk` (Muse Session Protocol)** driving one long-lived `muse serve --trust-workspace` child:
+
+- **Keep chatting**: multiple turns in one Muse session; the sidebar lists sessions for the workspace (`listSessions`) and restores one with `resumeSession`; **新对话** starts a new session. The active session and settings persist in `~/.dsh/agent-delegation-muse.json`.
+- **Streaming**: consumes `sendUserTurn()`'s `turn.items()` and `turn.deltas()` to render answer text token by token, reasoning summaries, tool calls (`toolCall` / `userShell` → command card with output and exit code) and other Muse events.
+- **Approvals**: registers `session.onApproval`; when Muse asks to approve a tool, a card shows the tool name, arguments and reason, with buttons generated from Muse's `availableChoices` (e.g. allow once / allow for session / deny). Only you can choose; the plugin submits the chosen `choiceId` to the SDK.
+- **Subscription quota**: `client.readUsage()` fills the top quota bars (tier, window/weekly used percentages and reset countdowns) and context token usage. If not logged in or unavailable, the page asks you to run `muse login`.
+- **Model and effort**: models come from `client.listModels()`; selecting one calls `setModel` (with `providerId` / `profileId`) and `setReasoningEffort` on the session.
+- **Settings menu**: workspace, model, effort and Muse approval mode (`onRequest` / `promptUnmatched` / `allowAll` / `denyUnmatched`). Muse has no Codex sandbox modes, so there is no sandbox field (it always runs `--trust-workspace` while the Muse host sandbox stays on).
+- **Stop**: 停止 calls `turn.interrupt()`.
+
+> The Muse page needs a one-time `muse login` (Meta account approval in the browser). Before login the page still opens and shows local session history, but sending fails with a `muse login` hint and quota is empty.
+
 ## What it does
 
-- In addition to the Codex chat page, adds two model-facing tools to DSH: `codex_delegate` and `muse_delegate`, for one-shot self-contained delegation.
+- In addition to the Codex and Muse chat pages, adds two model-facing tools to DSH: `codex_delegate` and `muse_delegate`, for one-shot self-contained delegation.
 - Each call starts a fresh, isolated external session in the **caller's current workspace** and returns only the final answer (or a safe failure diagnostic).
 - **One-shot**: no follow-up messages, resume, or shared DSH conversation history — `prompt` must be self-contained (context, paths, acceptance criteria).
 - Supports cancellation (`AbortSignal`) and timeout: cancelling the DSH tool call or hitting the timeout terminates the external subprocess.
@@ -95,9 +109,9 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 | `codexSandbox` | `workspace-write` | Default sandbox for new chat threads, and passed to `codex exec --sandbox`: `read-only` / `workspace-write` / `danger-full-access` |
 | `codexWorkspace` | empty | Default workspace for the Codex page; empty = current DSH workspace, overridden by the page's saved setting |
 | `codexApprovalPolicy` | `on-request` | Default approval policy for new Codex chat threads: `on-request` / `untrusted` / `never` |
-| `museEnabled` | `true` | Register `muse_delegate` |
+| `museEnabled` | `true` | Enable the Muse chat page and `muse_delegate` |
 | `museCommand` | empty | Path to `muse`; empty = auto-locate the official installer's native binary / PATH |
-| `museApprovalMode` | `allowAll` | Muse session tool-approval mode: `allowAll` / `promptUnmatched` / `onRequest` / `denyUnmatched`. `allowAll` disables per-tool confirmation (similar to unattended `muse exec`), while the Muse host **sandbox stays on by default**; use `denyUnmatched` for a stricter posture |
+| `museApprovalMode` | `allowAll` | Approval mode for the one-shot `muse_delegate` tool: `allowAll` / `promptUnmatched` / `onRequest` / `denyUnmatched`. The Muse chat page configures its own approval mode in its settings menu (default `onRequest`) |
 | `timeoutSec` | `1800` | Cooperative timeout per delegation in seconds; `0` = no plugin timeout |
 | `maxResultChars` | `12000` | Maximum characters of the final answer returned to the model; longer answers are truncated with a notice |
 
@@ -113,6 +127,14 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 
 > If the page shows a connection error, click 重试 or 刷新: the plugin restarts `codex app-server` and tries to restore the last thread. Make sure `codex --version` works and you have run `codex login`.
 
+### Muse chat page
+
+1. Run `muse login` once in a terminal (approve the Meta account in the browser); make sure `muse --version` works.
+2. Open **Muse** in the DSH left sidebar.
+3. Send a message (Enter sends, Shift+Enter inserts a newline); pick model/effort at the top and use the gear for workspace and approval mode.
+4. Answer tool-approval cards at the bottom; quota and context usage are shown at the top.
+5. Switch Muse sessions from the sidebar or start a new one with 新对话.
+
 ### One-shot delegation tools
 
 Just ask DSH, for example:
@@ -126,9 +148,11 @@ The model calls `codex_delegate` / `muse_delegate` with a complete `prompt`. The
 ## Known limitations (v0.2)
 
 - **The Codex page has one active thread at a time**; while a turn is running you cannot switch threads/workspace (stop first). A page reload restores the last thread.
+- **The Muse page also has one active session at a time**; no switching sessions/workspace while it runs. Muse requires `muse login`; without it sending fails with a clear error.
 - **`codex_delegate` / `muse_delegate` remain one-shot**: no follow-ups, resume or live progress; their `prompt` must be self-contained.
 - **The Codex page is its own Codex session** and does not share the current DSH conversation context (like Orca's Chat, it keeps its own thread history).
 - Approvals currently cover Codex **command execution** and **file change** requests; rarer permission-upgrade (`permissions`), MCP elicitation and userInput requests are returned as errors with a notice, without interactive cards yet.
+- The Muse page supports tool approvals (`onApproval` + `availableChoices`); rarer Muse interactions such as userInput question cards are not implemented yet.
 - **Two backends only**: Codex and Muse; others may come later.
 - If Muse is not logged in, the error is explicit (`not logged in`); run `muse login` first.
 - Long results are truncated to `maxResultChars`.
@@ -151,6 +175,7 @@ Layout:
 - `src/codex-chat.ts` — Codex chat state: threads, streaming events, approvals, quota, models, persisted settings
 - `src/codex-chat-routes.ts` — loopback HTTP routes for the page (state / SSE events / action)
 - `src/client/index.tsx` — the Codex chat page (main panel + sidebar entry)
+- `src/muse-chat.ts` — Muse chat service: official MSP SDK, streaming items/deltas, approvals, quota, models, session history and settings
 - `src/muse-run.ts` — Muse binary resolution, official SDK call, timeout/abort
 - `src/config.ts` — Schemastery config schema
 

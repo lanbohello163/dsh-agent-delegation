@@ -1,6 +1,6 @@
 # dsh-agent-delegation
 
-让 **DeepSeek Harness (DSH)** 里直接使用外部编程 Agent。0.2.0 起包含一个完整的 **Codex 会话页面**（多轮、流式、审批、订阅额度、模型选择、设置菜单），以及两个一次性委派工具：
+让 **DeepSeek Harness (DSH)** 里直接使用外部编程 Agent。0.3.0 起同时包含 **Codex** 与 **Muse** 两个完整的会话页面（多轮、流式、审批、订阅额度、模型选择、设置菜单），以及两个一次性委派工具：
 
 | 工具 | 后端 | 官方接口 |
 |---|---|---|
@@ -23,9 +23,23 @@
 
 实现上，它启动 **一个长期存活的官方 `codex app-server` 子进程**（stdio JSON-RPC 2.0），这与 Orca 的 Codex Chat 模式使用的是同一套官方协议（`initialize` / `thread/start` / `turn/start` / `turn/interrupt` / `model/list` / `account/rateLimits/read` 等）。它沿用你本机的 `~/.codex` 登录和配置，不复制 token、不操作浏览器、不使用私有 API。
 
+## Muse 会话页面（0.3.0 新增）
+
+启用后左侧边栏会出现 **Muse** 入口（在 **Codex** 下方）。页面与 Codex 页面共用同一套界面，底层换成官方 **`@muse-code/sdk`（Muse Session Protocol）** 驱动一个长期存活的 `muse serve --trust-workspace` 子进程：
+
+- **一直聊**：同一 Muse session 内连续多轮；左侧列出当前工作区的 Muse 会话（`listSessions`），点击恢复（`resumeSession`）；「新对话」创建新 session；最后 session 与设置保存到 `~/.dsh/agent-delegation-muse.json`。
+- **流式过程**：消费 `sendUserTurn()` 的 `turn.items()` 与 `turn.deltas()`，逐字显示回答、思考摘要、工具调用（`toolCall` / `userShell` → 命令卡片 + 输出 + 退出码）和其他 Muse 事件。
+- **审批**：注册 `session.onApproval`；Muse 请求工具审批时，在输入框上方显示工具名、参数与原因，按钮直接来自 Muse 的 `availableChoices`（如「允许一次 / 本会话允许 / 拒绝」）。由**你本人**点击，插件把所选 `choiceId` 提交给 SDK；没有 Agent 自动批准的通道。
+- **订阅额度**：`client.readUsage()` 显示 Muse tier、窗口 / 每周已用百分比与重置倒计时，以及上下文 token 用量。未登录或读取失败时会提示先运行 `muse login`。
+- **模型与推理强度**：模型来自 `client.listModels()`；选择后通过 `setModel`（带 `providerId` / `profileId`）和 `setReasoningEffort` 应用到会话；模型选择器与推理强度下拉框在顶部。
+- **设置菜单**：工作区、模型、推理强度、Muse 审批模式（`onRequest` / `promptUnmatched` / `allowAll` / `denyUnmatched`）。Muse 没有 Codex 的沙箱三档，因此不显示沙箱项（始终 `--trust-workspace`，Muse host sandbox 保持开启）。
+- **停止**：运行中点击「停止」调用 `turn.interrupt()`。
+
+> Muse 页面需要先完成一次 `muse login`（Meta 账号浏览器确认）。未登录时页面仍能打开并读到本机历史会话，但发送会失败并提示 `muse login`；额度为空。
+
 ## 它做什么
 
-- 除了 Codex 会话页面，还给 DSH 的模型新增两个工具：`codex_delegate`、`muse_delegate`，用于一次性、自包含的委派任务。
+- 除了 Codex 与 Muse 会话页面，还给 DSH 的模型新增两个工具：`codex_delegate`、`muse_delegate`，用于一次性、自包含的委派任务。
 - 每次调用都会在**调用者当前工作区**新起一个隔离的外部 Agent 会话，只把最终回答（或安全的失败诊断）返回给 DSH。
 - **一次性**：不能追问、续聊或恢复外部会话，也不共享当前 DSH 对话历史——`prompt` 必须自包含（背景、路径、验收标准）。
 - 支持 `AbortSignal` 取消和超时：DSH 中取消工具调用或超时会终止外部子进程。
@@ -95,9 +109,9 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 | `codexSandbox` | `workspace-write` | 新 Codex 对话默认沙箱，也传给 `codex exec --sandbox`：`read-only` / `workspace-write` / `danger-full-access` |
 | `codexWorkspace` | 空 | Codex 页面默认工作区；空 = 当前 DSH 工作区，或被页面保存的设置覆盖 |
 | `codexApprovalPolicy` | `on-request` | Codex 页面新对话的默认审批策略：`on-request` / `untrusted` / `never` |
-| `museEnabled` | `true` | 是否注册 `muse_delegate` |
+| `museEnabled` | `true` | 是否启用 Muse 页面与 `muse_delegate` |
 | `museCommand` | 空 | `muse` 路径；空 = 自动定位官方安装器的原生二进制 / PATH |
-| `museApprovalMode` | `allowAll` | Muse 会话的工具审批模式：`allowAll` / `promptUnmatched` / `onRequest` / `denyUnmatched`。`allowAll` 关闭逐工具确认（类似 `muse exec` 的无人值守用法），但 Muse host 的**沙箱仍默认开启**；如果更保守可设为 `denyUnmatched`（只允许策略匹配的工具） |
+| `museApprovalMode` | `allowAll` | `muse_delegate` 一次性调用的审批模式：`allowAll` / `promptUnmatched` / `onRequest` / `denyUnmatched`。Muse 页面的审批模式在页面「设置」里单独配置，默认 `onRequest` |
 | `timeoutSec` | `1800` | 单次委派的超时秒数；`0` = 不设插件级超时 |
 | `maxResultChars` | `12000` | 回传给模型的最大字符数，超出截断并提示 |
 
@@ -113,6 +127,14 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 
 > 如果页面显示连接错误，点「重试」或「刷新」：插件会尝试重启 `codex app-server` 并恢复上次对话。请确认 `codex --version` 可用且已 `codex login`。
 
+### Muse 会话页面
+
+1. 在终端运行一次 `muse login`（浏览器确认 Meta 账号）；确认 `muse --version` 可用。
+2. 打开 DSH 左侧边栏的 **Muse**。
+3. 输入消息，Enter 发送、Shift+Enter 换行；顶部选择模型与推理强度，齿轮里改工作区与审批模式。
+4. 有工具审批时在底部卡片选择；顶部实时显示 Muse 订阅额度和上下文 token。
+5. 左侧列表切换历史 Muse 会话或点「新对话」。
+
 ### 一次性委派工具
 
 安装启用后直接对 DSH 说，例如：
@@ -126,9 +148,11 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 ## 已知限制（v0.2）
 
 - **Codex 页面同一时间只有一个活动 thread**；运行中不能切换对话或切换工作区（可先停止）。页面重载后会自动恢复上次 thread。
+- **Muse 页面同样一次只活动一个 session**；运行中不能切换会话/工作区。Muse 需要先 `muse login`；未登录时发送会明确报错。
 - **`codex_delegate` / `muse_delegate` 仍是一次性**，不支持追问、续聊，也没有实时进度；它们的 `prompt` 必须自包含。
 - **Codex 页面是独立的 Codex 会话**，不共享当前 DSH 对话上下文（和 Orca 的 Chat 一样，它保留自己的 thread 历史）。
 - 审批目前支持 Codex 的**命令执行**和**文件修改**审批；权限提升（permissions）、MCP elicitation、userInput 等更少见请求会以错误返回并显示提示，尚未实现交互卡片。
+- Muse 页面支持工具审批（`onApproval` + `availableChoices`）；Muse 的 userInput 提问卡片等更少见交互尚未实现。
 - **仅两个后端**：Codex、Muse；后续版本再扩展其他 Agent。
 - **Muse 未登录时**会得到明确的 `not logged in` 错误（先运行 `muse login`）。
 - 结果过长会按 `maxResultChars` 截断。
@@ -151,6 +175,7 @@ pnpm build
 - `src/codex-chat.ts` — Codex 会话状态机：线程、流式事件、审批、额度、模型、设置持久化
 - `src/codex-chat-routes.ts` — 页面用的 loopback HTTP 路由（state / SSE events / action）
 - `src/client/index.tsx` — Codex 聊天页面（主面板 + 侧边栏入口）
+- `src/muse-chat.ts` — Muse 会话服务：官方 MSP SDK、流式 item/delta、审批、额度、模型、会话历史与设置
 - `src/muse-run.ts` — Muse 二进制解析、官方 SDK 调用、超时/取消
 - `src/config.ts` — Schemastery 配置 schema
 

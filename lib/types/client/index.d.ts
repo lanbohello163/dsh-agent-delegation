@@ -1,10 +1,11 @@
 import * as React from 'react';
 type AnyRec = Record<string, any>;
 declare function CodexChatPage(): React.ReactElement;
+declare function MuseChatPage(): React.ReactElement;
 declare function apply(ctx: AnyRec): void;
 export { apply };
 export declare const inject: string[];
-export { CodexChatPage };
+export { CodexChatPage, MuseChatPage };
 declare global {
     interface Window {
         __ModuleLoader__?: {

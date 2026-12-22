@@ -2,7 +2,7 @@
 import * as React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CodexChatPage } from '../src/client/index.js'
+import { CodexChatPage, MuseChatPage } from '../src/client/index.js'
 
 class FakeEventSource {
   static instances: FakeEventSource[] = []
@@ -260,5 +260,29 @@ describe('Codex chat page', () => {
     expect(await screen.findByText('无法连接到 Codex 页面服务')).toBeTruthy()
     expect(screen.getByText(/HTTP 401/)).toBeTruthy()
     expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy()
+  })
+
+  it('renders the Muse page with Muse labels, approval modes and no Codex sandbox option', async () => {
+    const base = baseSnapshot()
+    stateSnapshot = baseSnapshot({
+      settings: { ...(base.settings as Record<string, unknown>), approvalPolicy: 'onRequest', sandbox: 'trusted' },
+      account: { type: 'muse', email: null, planType: 'Pro' },
+      rateLimits: {
+        planType: 'Pro',
+        primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 },
+        secondary: { usedPercent: 20, windowDurationMins: 10080, resetsAt: Math.floor(Date.now() / 1000) + 86400 * 3 },
+      },
+    })
+    render(React.createElement(MuseChatPage))
+    expect(await screen.findByText('PONG')).toBeTruthy()
+    expect(screen.getByText('Muse', { selector: '.ad-brand' })).toBeTruthy()
+    expect(screen.getByLabelText('Muse 模型')).toBeTruthy()
+    expect(screen.getByText('Pro')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /设置/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Muse 设置' })
+    expect(within(dialog).getByLabelText('审批模式')).toBeTruthy()
+    expect(within(dialog).queryByLabelText('沙箱')).toBeNull()
+    const approvalSelect = within(dialog).getByLabelText('审批模式') as HTMLSelectElement
+    expect([...approvalSelect.options].map(option => option.value)).toEqual(['onRequest', 'promptUnmatched', 'allowAll', 'denyUnmatched'])
   })
 })

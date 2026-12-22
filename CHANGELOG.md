@@ -3,6 +3,24 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。每个版本在 `CHANGELOG.md` 中对应一个 `## [x.y.z]` 小节，
 发布工作流会把它提取为 GitHub Release 的说明。
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- **Muse 会话页面**（左侧边栏 **Muse** 入口 + 主面板）：与 Codex 页面同款的聊天界面，Host 使用官方 `@muse-code/sdk`（Muse Session Protocol）驱动一个长期存活的 `muse serve --trust-workspace` 子进程。
+- **多轮与历史**：同一 Muse session 内连续对话；左侧列出当前工作区的 Muse 会话（`listSessions`），可 `resumeSession` 恢复历史；「新对话」创建新 session；最后 session 与设置持久化到 `~/.dsh/agent-delegation-muse.json`，重载后恢复。
+- **流式渲染**：消费 `sendUserTurn` 返回的 `turn.items()`（完整 item revision）与 `turn.deltas()`（逐字 delta），显示回答、思考摘要、工具调用（`toolCall`/`userShell` → 命令卡片 + 输出 + 退出码）和其他 Muse 事件；支持 `turn.interrupt()` 停止。
+- **审批**：通过 `session.onApproval` 拦截 Muse 审批请求，在输入框上方显示工具名/参数/原因，按钮直接来自 `availableChoices`（如「允许一次 / 本会话允许 / 拒绝」），仅页面用户可选择；将用户选择的 `choiceId` 提交给 SDK。
+- **订阅额度**：`client.readUsage()` 映射为顶部额度条（tier、窗口/每周已用百分比与重置倒计时）及上下文 token 用量；未登录或读取失败时显示明确提示（`muse login`）。
+- **模型与推理强度**：来自 `client.listModels()`；模型选择（`setModel`，带 providerId/profileId）与 `setReasoningEffort`；每个会话发送前应用当前审批模式（`setApprovalMode`）。
+- **设置菜单**：工作区、模型、推理强度、Muse 审批模式（`onRequest` / `promptUnmatched` / `allowAll` / `denyUnmatched`）；Muse 页面不显示 Codex 的沙箱选项（Muse 始终使用 `--trust-workspace`，其 host sandbox 保持开启）。工作区切换会刷新会话列表。
+- 通用化聊天客户端与 HTTP 路由：Codex 和 Muse 两个页面共用同一套 UI 组件/路由实现（`/plugins/dsh-agent-delegation/muse/state|events|action`），共用 loopback/同源/自定义头守卫与默认 DSH 认证。
+- 测试增至 74 条：新增 9 条 Muse 会话服务测试（fake `MuseClient`，覆盖流式、reasoning、审批、多轮、新/选会话、设置、持久化、usage 错误）+ 1 条 Muse 客户端渲染测试。真实 `muse serve` 实测：未登录时 ensureReady 成功、会话启动并返回 `not logged in` 失败（现在带 `muse login` 提示）；登录后的真实回合需用户先执行 `muse login`。
+
+### Changed
+
+- 客户端页面由 Codex 专用重构为 provider 配置驱动（`CODEX_CONFIG` / `MUSE_CONFIG`）：通用品牌、欢迎文案、审批选项与沙箱菜单；侧边栏同时提供 **Codex** 与 **Muse** 两个入口。
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

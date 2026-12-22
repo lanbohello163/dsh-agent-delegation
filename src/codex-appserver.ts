@@ -141,7 +141,7 @@ export class CodexAppServerClient {
     })
     try {
       await this.request('initialize', {
-        clientInfo: { name: 'dsh_agent_delegation', title: 'DSH Agent Delegation', version: '0.2.0' },
+        clientInfo: { name: 'dsh_agent_delegation', title: 'DSH Agent Delegation', version: '0.3.0' },
         capabilities: { experimentalApi: true },
       }, 30_000)
       if (this.closing || this.exited) throw new Error('Codex app-server 在初始化时退出')
