@@ -3,6 +3,14 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。每个版本在 `CHANGELOG.md` 中对应一个 `## [x.y.z]` 小节，
 发布工作流会把它提取为 GitHub Release 的说明。
 
+## [0.3.2] - 2026-12-22
+
+### Changed
+
+- **Agent 切换改为下拉框**：侧栏中的 Codex / Muse 横向标签换成一行「Agent」下拉选择器（+ 顶部窄窗口下拉），接入更多 Agent 时不会挤占侧栏宽度；「新对话」菜单的行高受限并可滚动（`max-height: min(60vh, 340px)`），Agent 较多时自动出现滚动条。
+- 侧栏布局顺序：品牌/新对话 → Agent 下拉 → 工作区 → 会话列表 → 页脚；当前 Agent 仍显示在会话标题旁的小标签。
+- 测试更新：统一入口测试改为通过「切换 Agent」下拉切换 Codex/Muse；75 条仍全部通过。
+
 ## [0.3.1] - 2026-12-22
 
 ### Changed

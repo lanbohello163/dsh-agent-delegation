@@ -1,6 +1,6 @@
 # dsh-agent-delegation
 
-Use external coding agents directly inside **DeepSeek Harness (DSH)**. The left sidebar has a single **Agent 会话** entry that lets you switch between and create full **Codex** / **Muse** (and future) chat sessions (multi-turn threads, streaming events, approvals, subscription quota, model selection and a settings menu), alongside the two one-shot delegation tools:
+Use external coding agents directly inside **DeepSeek Harness (DSH)**. The left sidebar has a single **Agent 会话** entry with an **Agent dropdown** to switch between and create full **Codex** / **Muse** (and future) chat sessions (multi-turn threads, streaming events, approvals, subscription quota, model selection and a settings menu), alongside the two one-shot delegation tools:
 
 | Tool | Backend | Official interface |
 |---|---|---|
@@ -9,18 +9,18 @@ Use external coding agents directly inside **DeepSeek Harness (DSH)**. The left 
 
 > This is a third-party community plugin, not an official DeepSeek, OpenAI or Meta plugin. It calls only each product's **official CLI / SDK** using the login already present on this machine.
 
-## One entry: Agent 会话 (0.3.1)
+## One entry: Agent 会话 (since 0.3.1; agent picker is a dropdown since 0.3.2)
 
 The left sidebar has a single **Agent 会话** entry (no separate Codex / Muse entries). Inside:
 
-- **Codex** / **Muse** provider tabs at the top of the page sidebar; the last selected agent is remembered.
-- **新对话** opens a menu to start a new Codex or Muse session directly (or switch tabs first and create there).
+- An **Agent** dropdown at the top of the page sidebar (currently **Codex** / **Muse**, with future agents appearing there too without eating sidebar width); the last selected agent is remembered.
+- **新对话** opens a scrollable menu to start a new Codex or Muse session directly (or switch the dropdown first and create there).
 - The selected provider drives the session list, model/effort dropdowns, approval options and settings menu; each provider keeps its own active session, settings and history.
-- Extension: the browser `CHAT_CONFIGS` and the host `CHAT_PROVIDERS` are registries. Adding another agent means adding one page config, one host service and its route descriptor; the entry, provider tabs, new-session menu, shared route guards and authentication are reused automatically.
+- Extension: the browser `CHAT_CONFIGS` and the host `CHAT_PROVIDERS` are registries. Adding another agent means adding one page config, one host service and its route descriptor; the entry, agent dropdown, new-session menu, shared route guards and authentication are reused automatically.
 
 ## Codex chat page (new in 0.2.0)
 
-After installing and enabling the bundle, open **Agent 会话** in the left sidebar and pick the **Codex** tab (default) for an Orca-style Codex chat page:
+After installing and enabling the bundle, open **Agent 会话** in the left sidebar and pick **Codex** in the Agent dropdown (default) for an Orca-style Codex chat page:
 
 - **Keep chatting**: each conversation is a Codex thread. Send follow-ups in the same thread, switch between recent threads for the workspace (resumed with `thread/resume`), or start a new one. The active thread and settings persist in `~/.dsh/agent-delegation-codex.json` and are restored after a page refresh or plugin reload.
 - **Streaming process**: renders the real `codex app-server` event stream — answer text appears token by token; reasoning summaries (collapsible), commands with live output, file changes with diffs, tool calls and the plan checklist all show up as they happen.
@@ -34,7 +34,7 @@ Under the hood it starts **one long-lived official `codex app-server` child proc
 
 ## Muse chat page (new in 0.3.0)
 
-Switch to the **Muse** tab at the top of the **Agent 会话** page. It shares the same UI as the Codex page, backed by the official **`@muse-code/sdk` (Muse Session Protocol)** driving one long-lived `muse serve --trust-workspace` child:
+Switch the **Agent** dropdown at the top of the **Agent 会话** sidebar to **Muse**. It shares the same UI as the Codex page, backed by the official **`@muse-code/sdk` (Muse Session Protocol)** driving one long-lived `muse serve --trust-workspace` child:
 
 - **Keep chatting**: multiple turns in one Muse session; the sidebar lists sessions for the workspace (`listSessions`) and restores one with `resumeSession`; **新对话** starts a new session. The active session and settings persist in `~/.dsh/agent-delegation-muse.json`.
 - **Streaming**: consumes `sendUserTurn()`'s `turn.items()` and `turn.deltas()` to render answer text token by token, reasoning summaries, tool calls (`toolCall` / `userShell` → command card with output and exit code) and other Muse events.
@@ -128,7 +128,7 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 
 ### Codex chat page
 
-1. Open **Agent 会话** in the DSH left sidebar and pick the **Codex** tab.
+1. Open **Agent 会话** in the DSH left sidebar and pick **Codex** in the Agent dropdown.
 2. Type a message; Enter sends, Shift+Enter inserts a newline. The first send creates a thread using the current workspace, model, effort, approval policy and sandbox.
 3. Keep asking in the same thread; use the thread list to switch history or **新对话** for a fresh thread.
 4. Answer approval cards at the bottom; the top bar shows live subscription quota and context token usage.
@@ -139,7 +139,7 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 ### Muse chat page
 
 1. Run `muse login` once in a terminal (approve the Meta account in the browser); make sure `muse --version` works.
-2. Switch to the **Muse** tab in **Agent 会话** (or click 新对话 → 与 Muse 新对话).
+2. Switch the Agent dropdown in **Agent 会话** to **Muse** (or click 新对话 → 与 Muse 新对话).
 3. Send a message (Enter sends, Shift+Enter inserts a newline); pick model/effort at the top and use the gear for workspace and approval mode.
 4. Answer tool-approval cards at the bottom; quota and context usage are shown at the top.
 5. Switch Muse sessions from the sidebar or start a new one with 新对话.
@@ -183,7 +183,7 @@ Layout:
 - `src/codex-appserver.ts` — official `codex app-server` JSON-RPC client (stdio)
 - `src/codex-chat.ts` — Codex chat state: threads, streaming events, approvals, quota, models, persisted settings
 - `src/codex-chat-routes.ts` — loopback HTTP routes for the page (state / SSE events / action)
-- `src/client/index.tsx` — the Agent 会话 page (single sidebar entry + Codex/Muse tabs and new-session menu)
+- `src/client/index.tsx` — the Agent 会话 page (single sidebar entry + Agent dropdown and new-session menu)
 - `src/muse-chat.ts` — Muse chat service: official MSP SDK, streaming items/deltas, approvals, quota, models, session history and settings
 - `src/chat-providers.ts` — host-side chat provider registry and default workspace resolution (`CHAT_PROVIDERS`)
 - `src/muse-run.ts` — Muse binary resolution, official SDK call, timeout/abort

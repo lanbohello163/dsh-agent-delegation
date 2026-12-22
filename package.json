@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-delegation",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Delegate tasks from DeepSeek Harness to external coding agents (OpenAI Codex CLI, Meta Muse Code) through their official CLIs and SDKs.",
   "license": "MIT",
   "author": "lanbohello163",

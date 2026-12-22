@@ -1,6 +1,6 @@
 # dsh-agent-delegation
 
-让 **DeepSeek Harness (DSH)** 里直接使用外部编程 Agent。左侧边栏只有一个 **Agent 会话** 入口，里面可以切换和创建 **Codex**、**Muse**（以及后续更多 Agent）的完整会话（多轮、流式、审批、订阅额度、模型选择、设置菜单），另有 `codex_delegate` / `muse_delegate` 两个一次性委派工具：
+让 **DeepSeek Harness (DSH)** 里直接使用外部编程 Agent。左侧边栏只有一个 **Agent 会话** 入口，里面通过下拉切换和创建 **Codex**、**Muse**（以及后续更多 Agent）的完整会话（多轮、流式、审批、订阅额度、模型选择、设置菜单），另有 `codex_delegate` / `muse_delegate` 两个一次性委派工具：
 
 | 工具 | 后端 | 官方接口 |
 |---|---|---|
@@ -9,18 +9,18 @@
 
 > 这是第三方社区插件，不是 DeepSeek、OpenAI 或 Meta 官方发布的插件。它只调用各家**官方 CLI / SDK**，并使用你本机已有的登录态。
 
-## 一个入口：Agent 会话（0.3.1）
+## 一个入口：Agent 会话（0.3.1 起；0.3.2 起 Agent 选择改为下拉）
 
 左侧边栏只有一个 **Agent 会话** 入口（不再分别出现 Codex / Muse 两个入口）。打开后：
 
-- 侧栏顶部是 Agent 切换标签 **Codex** / **Muse**，记住上次选择的 Agent。
-- **新对话** 按钮打开菜单，可以直接选「与 Codex 新对话」或「与 Muse 新对话」，也可以先切标签再点新对话。
+- 侧栏顶部是一行 **Agent** 下拉选择器（当前 **Codex** / **Muse**，以后接入的 Agent 也会出现在这里，不会因为数量变多挤占侧栏），记住上次选择的 Agent。
+- **新对话** 按钮打开可滚动菜单，可以直接选「与 Codex 新对话」或「与 Muse 新对话」，也可以先切 Agent 下拉再点新对话。
 - 当前选中的 Agent 决定会话列表、模型/强度下拉、审批选项和设置菜单；每个 Agent 各自保留当前会话、设置与历史。
-- 扩展方式：客户端 `CHAT_CONFIGS` 与宿主 `CHAT_PROVIDERS` 都是注册表。新增一个 Agent 只需加一个页面配置、一个 Host 服务和对应路由描述，入口、切换标签、新建菜单、共享路由守卫和认证都会自动复用。
+- 扩展方式：客户端 `CHAT_CONFIGS` 与宿主 `CHAT_PROVIDERS` 都是注册表。新增一个 Agent 只需加一个页面配置、一个 Host 服务和对应路由描述，入口、Agent 下拉、新建菜单、共享路由守卫和认证都会自动复用。
 
 ## Codex 会话页面（0.2.0 新增）
 
-安装并在 profile 中启用后，打开左侧边栏的 **Agent 会话**，在顶部标签选择 **Codex**（默认）就是一个类似 Orca 的 Codex 聊天页面：
+安装并在 profile 中启用后，打开左侧边栏的 **Agent 会话**，在 Agent 下拉选择 **Codex**（默认）就是一个类似 Orca 的 Codex 聊天页面：
 
 - **一直聊**：每个对话是一个 Codex thread，可以连续发多轮；页面左侧列出当前工作区最近的 Codex 对话，点一下即可恢复（`thread/resume`）。当前对话和设置会保存到 `~/.dsh/agent-delegation-codex.json`，插件重载/刷新页面后会恢复上次对话。
 - **流式过程**：直接渲染 `codex app-server` 推送的事件——回答文字逐字出现，思考摘要（可折叠）、命令与实时输出、文件改动与 diff、工具调用、计划清单（plan）都会按 Codex 的真实事件流显示。
@@ -34,7 +34,7 @@
 
 ## Muse 会话页面（0.3.0 新增）
 
-在 **Agent 会话** 页面顶部标签切到 **Muse**。页面与 Codex 页面共用同一套界面，底层换成官方 **`@muse-code/sdk`（Muse Session Protocol）** 驱动一个长期存活的 `muse serve --trust-workspace` 子进程：
+在 **Agent 会话** 页面的 Agent 下拉切到 **Muse**。页面与 Codex 页面共用同一套界面，底层换成官方 **`@muse-code/sdk`（Muse Session Protocol）** 驱动一个长期存活的 `muse serve --trust-workspace` 子进程：
 
 - **一直聊**：同一 Muse session 内连续多轮；左侧列出当前工作区的 Muse 会话（`listSessions`），点击恢复（`resumeSession`）；「新对话」创建新 session；最后 session 与设置保存到 `~/.dsh/agent-delegation-muse.json`。
 - **流式过程**：消费 `sendUserTurn()` 的 `turn.items()` 与 `turn.deltas()`，逐字显示回答、思考摘要、工具调用（`toolCall` / `userShell` → 命令卡片 + 输出 + 退出码）和其他 Muse 事件。
@@ -128,7 +128,7 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 
 ### Codex 会话页面
 
-1. 打开 DSH 左侧边栏的 **Agent 会话**，顶部标签选择 **Codex**。
+1. 打开 DSH 左侧边栏的 **Agent 会话**，Agent 下拉选择 **Codex**。
 2. 直接输入消息；Enter 发送，Shift+Enter 换行。第一次发送会以当前设置（工作区、模型、强度、审批策略、沙箱）创建 thread。
 3. 之后可以在同一对话里继续追问；用左侧对话列表切换历史，或点「新对话」开始新 thread。
 4. 需要审批时在底部卡片选择；顶部实时显示订阅额度、上下文 token 用量。
@@ -139,7 +139,7 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 ### Muse 会话页面
 
 1. 在终端运行一次 `muse login`（浏览器确认 Meta 账号）；确认 `muse --version` 可用。
-2. 在 **Agent 会话** 页面顶部标签切到 **Muse**（或点「新对话」→「与 Muse 新对话」）。
+2. 在 **Agent 会话** 页面的 Agent 下拉切到 **Muse**（或点「新对话」→「与 Muse 新对话」）。
 3. 输入消息，Enter 发送、Shift+Enter 换行；顶部选择模型与推理强度，齿轮里改工作区与审批模式。
 4. 有工具审批时在底部卡片选择；顶部实时显示 Muse 订阅额度和上下文 token。
 5. 左侧列表切换历史 Muse 会话或点「新对话」。

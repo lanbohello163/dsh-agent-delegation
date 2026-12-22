@@ -248,14 +248,15 @@ const CSS = `
 .ad-new { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); cursor: pointer; font-size: 12px; white-space: nowrap; }
 .ad-new:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-overlay); }
 .ad-new-wrap { position: relative; flex: none; }
-.ad-new-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; min-width: 188px; padding: 5px; display: flex; flex-direction: column; gap: 2px; background: var(--dsw-alias-bg-overlay); border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; box-shadow: 0 12px 30px color-mix(in srgb, #000 24%, transparent); }
+.ad-new-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; min-width: 188px; max-height: min(60vh, 340px); overflow-y: auto; padding: 5px; display: flex; flex-direction: column; gap: 2px; background: var(--dsw-alias-bg-overlay); border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; box-shadow: 0 12px 30px color-mix(in srgb, #000 24%, transparent); }
 .ad-new-menu button { display: flex; align-items: center; gap: 6px; text-align: left; padding: 7px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer; font-size: 12px; white-space: nowrap; }
 .ad-new-menu button:hover { background: var(--dsw-alias-bg-layer-2); }
 .ad-new-menu .ad-menu-key { color: var(--dsw-alias-label-secondary); font-size: 10px; margin-left: auto; }
-.ad-provider-tabs { display: flex; gap: 4px; padding: 0 12px 8px; flex-wrap: wrap; }
-.ad-provider-tab { flex: 1; min-width: 68px; padding: 5px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; font-size: 11.5px; text-align: center; }
-.ad-provider-tab:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
-.ad-provider-tab.is-active { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 13%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent); color: var(--dsw-alias-label-primary); font-weight: 600; }
+.ad-provider-switch { display: flex; align-items: center; gap: 7px; padding: 0 12px 8px; min-width: 0; }
+.ad-provider-label { flex: none; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dsw-alias-label-secondary); }
+.ad-provider-select { flex: 1; min-width: 0; width: 100%; height: 30px; padding: 0 24px 0 9px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 550; appearance: auto; }
+.ad-provider-select:hover { border-color: var(--dsw-alias-border-l2); }
+.ad-provider-select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
 .ad-provider-badge { flex: none; padding: 1px 6px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 5px; color: var(--dsw-alias-label-secondary); font-size: 10.5px; }
 .ad-mobile-only { display: none !important; }
 .ad-page button:disabled { opacity: .45; cursor: not-allowed; }
@@ -911,13 +912,18 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
           ),
         ),
         providerChoices !== undefined && providerChoices.length > 1
-          ? React.createElement('div', { className: 'ad-provider-tabs', role: 'tablist', 'aria-label': '选择 Agent' },
-              providerChoices.map(choice => React.createElement('button', {
-                key: choice.id, type: 'button', role: 'tab',
-                'aria-selected': choice.id === config.id,
-                className: 'ad-provider-tab' + (choice.id === config.id ? ' is-active' : ''),
-                onClick: () => { if (choice.id !== config.id) onSwitchProvider?.(choice.id) },
-              }, choice.label)),
+          ? React.createElement('div', { className: 'ad-provider-switch' },
+              React.createElement('span', { className: 'ad-provider-label' }, 'Agent'),
+              React.createElement('select', {
+                className: 'ad-provider-select',
+                'aria-label': '切换 Agent',
+                title: '切换 Agent（后续接入的 Agent 也会出现在这个下拉里）',
+                value: config.id,
+                onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+                  const next = event.target.value
+                  if (next !== config.id) onSwitchProvider?.(next)
+                },
+              }, providerChoices.map(choice => React.createElement('option', { key: choice.id, value: choice.id }, choice.label))),
             )
           : null,
         React.createElement('div', { className: 'ad-side-work', title: snapshotValue.settings?.workspace },
