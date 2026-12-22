@@ -3,15 +3,21 @@ export declare const CODEX_SANDBOX_MODES: readonly ["read-only", "workspace-writ
 export type CodexSandboxMode = (typeof CODEX_SANDBOX_MODES)[number];
 export declare const MUSE_APPROVAL_MODES: readonly ["allowAll", "promptUnmatched", "onRequest", "denyUnmatched"];
 export type MuseApprovalMode = (typeof MUSE_APPROVAL_MODES)[number];
+export declare const CODEX_APPROVAL_POLICIES: readonly ["on-request", "untrusted", "never"];
+export type CodexApprovalPolicy = (typeof CODEX_APPROVAL_POLICIES)[number];
 export interface Config {
-    /** Register the codex_delegate tool. */
+    /** Register the codex_delegate tool and the Codex chat page. */
     codexEnabled: boolean;
     /** Codex executable/script; empty = find `codex` on PATH. */
     codexCommand: string;
-    /** Optional `--model` passed to Codex; empty = Codex native default. */
+    /** Default model for the Codex chat page (and optional `--model` for codex_delegate); empty = Codex default. */
     codexModel: string;
-    /** Codex sandbox mode for `codex exec --sandbox`. */
+    /** Codex sandbox mode: default for new chat threads and `codex exec --sandbox`. */
     codexSandbox: CodexSandboxMode;
+    /** Default workspace directory for the Codex chat page; empty = current DSH workspace. */
+    codexWorkspace: string;
+    /** Default approval policy for new Codex chat threads. */
+    codexApprovalPolicy: CodexApprovalPolicy;
     /** Register the muse_delegate tool. */
     museEnabled: boolean;
     /** Muse CLI executable; empty = find `muse` on PATH through the official SDK. */

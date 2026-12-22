@@ -3,6 +3,22 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。每个版本在 `CHANGELOG.md` 中对应一个 `## [x.y.z]` 小节，
 发布工作流会把它提取为 GitHub Release 的说明。
 
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- **Codex 会话页面**（左侧边栏 **Codex** 入口 + 主面板）：基于官方 `codex app-server` JSON-RPC 协议（与 Orca 的 Codex Chat 模式同款），启动一个长期存活的 `codex app-server` 子进程。
+- **多轮对话**：同一 thread 内连续发送；左侧列出当前工作区最近 thread，可切换/恢复；`新对话` 清空后创建新 thread；最后 thread 与设置持久化到 `~/.dsh/agent-delegation-codex.json`，插件重载/刷新后自动恢复。
+- **流式渲染**：`item/agentMessage/delta` 逐字显示；思考摘要（`item/reasoning/*` 可折叠）；命令执行、实时输出与退出码；文件改动与 diff；MCP/工具调用；`turn/plan/updated` 计划清单。
+- **审批卡片**：拦截 `item/commandExecution/requestApproval` 与 `item/fileChange/requestApproval`，在输入框上方显示命令/原因/工作目录；按 Codex 的 `availableDecisions` 生成「允许一次 / 本会话始终允许 / 拒绝 / 取消本回合」按钮；审批只能由页面用户点击，Agent 工具无法批准。
+- **订阅额度**：`account/read` + `account/rateLimits/read` 和 `account/rateLimits/updated` 实时刷新账号、Plus 套餐、5 小时/每周窗口已用百分比和重置倒计时；顶部同时显示上下文 token 用量。
+- **模型与推理强度**：模型下拉来自 `model/list`（本机账号可用模型），按模型提供支持的 reasoning effort；每次 `turn/start` 传 `model` / `effort`。
+- **设置菜单**：工作区目录、模型、推理强度、审批策略（`on-request` / `untrusted` / `never`）、沙箱模式（`workspace-write` / `read-only` / `danger-full-access`）；设置持久化，工作区切换会刷新对话列表，其余从下一回合生效；支持「刷新」与「停止」。
+- **HTTP 路由**：`/plugins/dsh-agent-delegation/state`、`/events`（SSE）、`/action`（POST）；仅 loopback、同源检查、POST 需要 `x-dsh-agent-delegation: 1` 自定义头；plugin unload 时释放 SSE 与子进程。
+- 新增 `codexWorkspace`、`codexApprovalPolicy` 配置项；`codexModel` 同时作为 Codex 页面默认模型。
+- 客户端使用 React 自行构建（无额外 Client 包依赖），桌面端与窄窗口（<760px 隐藏侧栏，提供顶部对话切换/新对话）可用。
+- 测试：63 条（新增 11 条 Codex 会话服务测试、5 条 HTTP 路由测试、6 条客户端 jsdom 交互测试）；真实 `codex app-server` 实机验证：账号 Plus、额度、9 个模型、thread/turn 流式回答、命令审批 → 接受、`muse_delegate` 不受影响。
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

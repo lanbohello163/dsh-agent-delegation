@@ -1,7 +1,10 @@
 /**
  * DSH plugin: delegate self-contained tasks to external coding agents.
  *
- * v0.1 exposes two model-facing tools:
+ * v0.2 adds a full Codex chat page (persistent multi-turn threads, streaming
+ * events, approvals, model/effort selection and subscription quota) built on
+ * the official `codex app-server` JSON-RPC protocol, alongside the one-shot
+ * tools:
  *  - `codex_delegate` → OpenAI Codex CLI's official `codex exec` mode
  *  - `muse_delegate`  → Meta Muse Code via the official `@muse-code/sdk` (MSP)
  *
@@ -17,6 +20,10 @@ export { runCodex, buildCodexExecArgs, parseCodexJsonl, resolveCodexLaunch, laun
 export { resolveMuseBinary, runMuse } from './muse-run.js';
 export type { MuseClientLike, MuseRunOptions, MuseSessionLike, MuseSpawn } from './muse-run.js';
 export type { Config as AgentDelegationConfig } from './config.js';
+export { CodexAppServerClient } from './codex-appserver.js';
+export { CodexChatService, approvalChoices, sandboxPolicyFor } from './codex-chat.js';
+export type { CodexChatSettings, CodexChatSnapshot, CodexChatServiceOptions } from './codex-chat.js';
+export { registerCodexChatRoutes } from './codex-chat-routes.js';
 export declare const name = "agent-delegation";
 export declare const inject: string[];
 export declare function apply(ctx: Context, config?: ConfigType): void;

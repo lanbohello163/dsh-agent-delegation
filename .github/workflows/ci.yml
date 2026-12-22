@@ -25,7 +25,7 @@ jobs:
       - name: Verify published package contents
         run: |
           pnpm pack
-          node -e "const fs=require('node:fs'),cp=require('node:child_process');const tgz=fs.readdirSync('.').find(f=>f.endsWith('.tgz'));const out=cp.execFileSync('tar',['-tzf',tgz],{encoding:'utf8'});for(const f of ['package/lib/index.js','package/cordis.patch.yml','package/locale/zh.json','package/locale/en.json','package/icon.svg','package/README.zh.md']){if(!out.includes(f)){console.error('missing '+f);process.exit(1)}}console.log('tarball entries verified')"
+          node -e "const fs=require('node:fs'),cp=require('node:child_process');const tgz=fs.readdirSync('.').find(f=>f.endsWith('.tgz'));const out=cp.execFileSync('tar',['-tzf',tgz],{encoding:'utf8'});for(const f of ['package/lib/index.js','package/lib/client.js','package/lib/types/client/index.d.ts','package/cordis.patch.yml','package/locale/zh.json','package/locale/en.json','package/icon.svg','package/README.zh.md']){if(!out.includes(f)){console.error('missing '+f);process.exit(1)}}console.log('tarball entries verified')"
       - uses: actions/upload-artifact@v4
         with:
           name: coverage

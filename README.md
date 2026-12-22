@@ -1,6 +1,6 @@
 # dsh-agent-delegation
 
-Let a **DeepSeek Harness (DSH)** agent delegate a self-contained task to an external coding agent. v0.1 supports two backends:
+Use external coding agents directly inside **DeepSeek Harness (DSH)**. Since v0.2 the plugin includes a full **Codex chat page** (multi-turn threads, streaming events, approvals, subscription quota, model selection and a settings menu) alongside the two one-shot delegation tools:
 
 | Tool | Backend | Official interface |
 |---|---|---|
@@ -9,16 +9,30 @@ Let a **DeepSeek Harness (DSH)** agent delegate a self-contained task to an exte
 
 > This is a third-party community plugin, not an official DeepSeek, OpenAI or Meta plugin. It calls only each product's **official CLI / SDK** using the login already present on this machine.
 
+## Codex chat page (new in 0.2.0)
+
+After installing and enabling the bundle, the left sidebar shows a **Codex** entry above **Plugins**. It opens an Orca-style Codex chat page:
+
+- **Keep chatting**: each conversation is a Codex thread. Send follow-ups in the same thread, switch between recent threads for the workspace (resumed with `thread/resume`), or start a new one. The active thread and settings persist in `~/.dsh/agent-delegation-codex.json` and are restored after a page refresh or plugin reload.
+- **Streaming process**: renders the real `codex app-server` event stream — answer text appears token by token; reasoning summaries (collapsible), commands with live output, file changes with diffs, tool calls and the plan checklist all show up as they happen.
+- **Approvals**: when Codex asks to run a command or write outside the workspace, a card appears above the composer and **you** choose allow once / allow for session / decline / cancel turn. The choices come from Codex's `availableDecisions`; there is no agent-facing auto-approve path.
+- **Subscription quota**: the top bar shows the account (ChatGPT type, email, plan), the 5-hour and weekly usage percentages and reset countdowns, refreshed live from `account/rateLimits/updated`. API-key accounts show as having no subscription quota bars.
+- **Model selection**: the model dropdown comes from Codex's `model/list` (the models available to your account); the reasoning-effort dropdown updates to the selected model's supported values. Model and effort are sent with every `turn/start`.
+- **Settings menu**: the gear opens a dialog to edit and persist workspace directory, model, effort, approval policy (`on-request` / `untrusted` / `never`) and sandbox mode (`workspace-write` / `read-only` / `danger-full-access`). A workspace change clears the current thread view and refreshes that directory's thread list; other settings take effect from the next turn.
+- **Stop**: clicking 停止 while a turn runs calls `turn/interrupt`.
+
+Under the hood it starts **one long-lived official `codex app-server` child process** (stdio JSON-RPC 2.0) — the same official protocol Orca's Codex Chat mode uses (`initialize`, `thread/start`, `turn/start`, `turn/interrupt`, `model/list`, `account/rateLimits/read`, …). It uses your existing `~/.codex` login/config; no token copying, browser automation or private APIs.
+
 ## What it does
 
-- Adds two model-facing tools to DSH: `codex_delegate` and `muse_delegate`. The model calls them when a task should be handed to another agent/model.
+- In addition to the Codex chat page, adds two model-facing tools to DSH: `codex_delegate` and `muse_delegate`, for one-shot self-contained delegation.
 - Each call starts a fresh, isolated external session in the **caller's current workspace** and returns only the final answer (or a safe failure diagnostic).
 - **One-shot**: no follow-up messages, resume, or shared DSH conversation history — `prompt` must be self-contained (context, paths, acceptance criteria).
 - Supports cancellation (`AbortSignal`) and timeout: cancelling the DSH tool call or hitting the timeout terminates the external subprocess.
 
 ## Why this is the standard, account-safe route
 
-- **Official surfaces only**: Codex through `codex exec`; Muse through the official `@muse-code/sdk` driving `muse serve`. No browser automation, token copying, private API reverse-engineering, or session hijacking.
+- **Official surfaces only**: the Codex chat page uses the official `codex app-server` protocol; `codex_delegate` uses `codex exec --json`; Muse uses the official `@muse-code/sdk` driving `muse serve`. No browser automation, token copying, private API reverse-engineering, or session hijacking.
 - **Your own login**: Codex reuses `~/.codex` config/login; Muse reuses the local `muse` login (`muse login`). The plugin stores no account credentials.
 - **No safety bypass**: Codex runs with `--sandbox workspace-write` by default (configurable to `read-only`); the Muse host keeps its sandbox on by default, and `museApprovalMode` only controls per-tool confirmation (see config). No multi-account rotation, concurrency farming, or quota abuse.
 - Each product's terms still apply; the plugin does not change their billing, quotas or account policies.
@@ -75,10 +89,12 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 
 | Field | Default | Meaning |
 |---|---|---|
-| `codexEnabled` | `true` | Register `codex_delegate` |
+| `codexEnabled` | `true` | Enable the Codex chat page and `codex_delegate` |
 | `codexCommand` | empty | Path to `codex` executable / `.cmd` / `.js`; empty = `codex` on PATH |
-| `codexModel` | empty | Optional `--model`; empty = Codex native default |
-| `codexSandbox` | `workspace-write` | Passed to `codex exec --sandbox`: `read-only` / `workspace-write` / `danger-full-access` |
+| `codexModel` | empty | Default model for the Codex page (also `--model` for `codex_delegate`); empty = Codex default |
+| `codexSandbox` | `workspace-write` | Default sandbox for new chat threads, and passed to `codex exec --sandbox`: `read-only` / `workspace-write` / `danger-full-access` |
+| `codexWorkspace` | empty | Default workspace for the Codex page; empty = current DSH workspace, overridden by the page's saved setting |
+| `codexApprovalPolicy` | `on-request` | Default approval policy for new Codex chat threads: `on-request` / `untrusted` / `never` |
 | `museEnabled` | `true` | Register `muse_delegate` |
 | `museCommand` | empty | Path to `muse`; empty = auto-locate the official installer's native binary / PATH |
 | `museApprovalMode` | `allowAll` | Muse session tool-approval mode: `allowAll` / `promptUnmatched` / `onRequest` / `denyUnmatched`. `allowAll` disables per-tool confirmation (similar to unattended `muse exec`), while the Muse host **sandbox stays on by default**; use `denyUnmatched` for a stricter posture |
@@ -86,6 +102,18 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 | `maxResultChars` | `12000` | Maximum characters of the final answer returned to the model; longer answers are truncated with a notice |
 
 ## Usage
+
+### Codex chat page
+
+1. Open **Codex** in the DSH left sidebar.
+2. Type a message; Enter sends, Shift+Enter inserts a newline. The first send creates a thread using the current workspace, model, effort, approval policy and sandbox.
+3. Keep asking in the same thread; use the thread list to switch history or **新对话** for a fresh thread.
+4. Answer approval cards at the bottom; the top bar shows live subscription quota and context token usage.
+5. The gear edits model / effort / workspace / approval policy / sandbox; 刷新 re-reads quota, models and threads.
+
+> If the page shows a connection error, click 重试 or 刷新: the plugin restarts `codex app-server` and tries to restore the last thread. Make sure `codex --version` works and you have run `codex login`.
+
+### One-shot delegation tools
 
 Just ask DSH, for example:
 
@@ -95,15 +123,16 @@ Just ask DSH, for example:
 
 The model calls `codex_delegate` / `muse_delegate` with a complete `prompt`. The external agent's intermediate tool activity is not shown in the DSH thread; only the final answer (and duration) returns.
 
-## Known limitations (v0.1)
+## Known limitations (v0.2)
 
-- **One-shot**: no follow-ups, resume, or reuse of external sessions.
-- **No live progress**: the DSH tool call shows running until the external agent finishes.
-- **No shared DSH context**: the external agent cannot see this conversation; `prompt` must be self-contained.
+- **The Codex page has one active thread at a time**; while a turn is running you cannot switch threads/workspace (stop first). A page reload restores the last thread.
+- **`codex_delegate` / `muse_delegate` remain one-shot**: no follow-ups, resume or live progress; their `prompt` must be self-contained.
+- **The Codex page is its own Codex session** and does not share the current DSH conversation context (like Orca's Chat, it keeps its own thread history).
+- Approvals currently cover Codex **command execution** and **file change** requests; rarer permission-upgrade (`permissions`), MCP elicitation and userInput requests are returned as errors with a notice, without interactive cards yet.
 - **Two backends only**: Codex and Muse; others may come later.
 - If Muse is not logged in, the error is explicit (`not logged in`); run `muse login` first.
 - Long results are truncated to `maxResultChars`.
-- Verified on **Windows** only: real Codex call passed; Muse SDK handshake/session start/login-error path passed; a real Muse answer requires `muse login` first. macOS / Linux resolution logic is identical but untested here.
+- Verified on **Windows** only: real Codex `codex exec` and `app-server` calls passed; Muse SDK handshake/session start/login-error path passed; a real Muse answer requires `muse login` first. macOS / Linux resolution logic is identical but untested here.
 
 ## Development
 
@@ -118,6 +147,10 @@ Layout:
 
 - `src/index.ts` — plugin entry: tool registration, workspace resolution, runners
 - `src/codex-run.ts` — Codex CLI resolution, `codex exec` args, JSONL parsing, timeout/abort
+- `src/codex-appserver.ts` — official `codex app-server` JSON-RPC client (stdio)
+- `src/codex-chat.ts` — Codex chat state: threads, streaming events, approvals, quota, models, persisted settings
+- `src/codex-chat-routes.ts` — loopback HTTP routes for the page (state / SSE events / action)
+- `src/client/index.tsx` — the Codex chat page (main panel + sidebar entry)
 - `src/muse-run.ts` — Muse binary resolution, official SDK call, timeout/abort
 - `src/config.ts` — Schemastery config schema
 

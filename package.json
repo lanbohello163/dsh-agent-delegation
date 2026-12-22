@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-delegation",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Delegate tasks from DeepSeek Harness to external coding agents (OpenAI Codex CLI, Meta Muse Code) through their official CLIs and SDKs.",
   "license": "MIT",
   "author": "lanbohello163",
@@ -29,6 +29,10 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json",
@@ -47,13 +51,21 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
     }
   },
   "engines": {
     "dsh": "^0.3.0-rc.2"
   },
   "scripts": {
-    "build": "node scripts/clean-lib.mjs && tsup && tsc -p tsconfig.build.json",
+    "build": "node scripts/clean-lib.mjs && tsup && tsc -p tsconfig.build.json && node scripts/build-client.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
@@ -72,8 +84,14 @@
     "@deepseek-ai/cordis": "~4.2.0",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
     "@deepseek-ai/schemastery": "~3.20.1",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",
+    "@types/react": "^19.3.3",
     "@vitest/coverage-v8": "4.1.12",
+    "esbuild": "^0.25.0",
+    "jsdom": "^31.3.0",
+    "react": "^19.3.1",
+    "react-dom": "19.3.1",
     "tsup": "^8.5.0",
     "typescript": "^5.9.0",
     "vitest": "^4.0.0"
