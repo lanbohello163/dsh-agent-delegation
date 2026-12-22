@@ -606,21 +606,28 @@ function CodexChatPage(): React.ReactElement {
   const [settingsSaving, setSettingsSaving] = React.useState(false)
   const [dismissedWarning, setDismissedWarning] = React.useState('')
   const [approvalBusy, setApprovalBusy] = React.useState('')
+  const [connectionError, setConnectionError] = React.useState('')
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const stickToBottom = React.useRef(true)
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
 
   const applySnapshot = React.useCallback((value: AnyRec | null | undefined) => {
-    if (value !== null && typeof value === 'object') setSnapshot(value)
+    if (value !== null && typeof value === 'object') {
+      setSnapshot(value)
+      setConnectionError('')
+    }
   }, [])
 
   React.useEffect(() => {
     let source: EventSource | undefined
     let cancelled = false
     fetch(`${BASE}/state`, { credentials: 'same-origin', cache: 'no-store' })
-      .then(response => response.json())
+      .then(async response => {
+        if (!response.ok) throw new Error(`状态请求失败（HTTP ${response.status}）`)
+        return response.json()
+      })
       .then((payload: AnyRec) => { if (!cancelled) applySnapshot(payload?.snapshot) })
-      .catch(() => undefined)
+      .catch((error: unknown) => { if (!cancelled) setConnectionError(errorText(error)) })
     try {
       source = new EventSource(`${BASE}/events`)
       source.onmessage = (event: MessageEvent) => {
@@ -836,7 +843,14 @@ function CodexChatPage(): React.ReactElement {
           },
         },
           snapshot === null
-            ? React.createElement('div', { className: 'ad-welcome' }, React.createElement('span', { className: 'ad-spinner' }), React.createElement('p', null, '正在连接 Codex…'))
+            ? connectionError
+              ? React.createElement('div', { className: 'ad-welcome' },
+                  React.createElement('h2', null, '无法连接到 Codex 页面服务'),
+                  React.createElement('p', null, connectionError),
+                  React.createElement('p', { style: { fontSize: '11.5px' } }, '页面可能尚未完成认证，或插件刚重载。刷新页面后重试；若仍失败请查看 DSH 日志。'),
+                  React.createElement('button', { type: 'button', className: 'ad-btn ad-btn-primary', onClick: () => window.location.reload() }, '重新加载'),
+                )
+              : React.createElement('div', { className: 'ad-welcome' }, React.createElement('span', { className: 'ad-spinner' }), React.createElement('p', null, '正在连接 Codex…'))
             : turns.length === 0
               ? React.createElement('div', { className: 'ad-welcome' },
                   React.createElement('div', { className: 'ad-welcome-mark' }, React.createElement(Glyph, { size: 26 })),

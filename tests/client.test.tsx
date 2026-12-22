@@ -253,4 +253,12 @@ describe('Codex chat page', () => {
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(calls.some(call => call.body.action === 'refresh')).toBe(true))
   })
+
+  it('shows a clear connection error when the state route rejects the request', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })))
+    render(React.createElement(CodexChatPage))
+    expect(await screen.findByText('无法连接到 Codex 页面服务')).toBeTruthy()
+    expect(screen.getByText(/HTTP 401/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy()
+  })
 })
