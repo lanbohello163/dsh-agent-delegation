@@ -37,7 +37,7 @@ export const Config: Schema<Config> = Schema.object({
   codexCommand: Schema.string().default('').description('Path to the codex executable. Empty = resolve `codex` on PATH.'),
   codexModel: Schema.string().default('').description('Default Codex model for the chat page (and optional --model for codex_delegate). Empty = use Codex default.'),
   codexSandbox: Schema.union([...CODEX_SANDBOX_MODES]).default('workspace-write').description('Codex sandbox mode: default for new chat threads and passed to codex exec --sandbox.'),
-  defaultWorkspace: Schema.string().default('').description('Default workspace directory for the Codex and Muse chat pages. Empty = use the current DSH working directory, then the most recent registered DSH workspace. A workspace saved in the page overrides this.'),
+  defaultWorkspace: Schema.string().default('').description('Default workspace directory for the Codex and Muse chat pages. Empty = use the current DSH working directory, then the most recent registered DSH workspace. The workspace chosen in the 新建会话 dialog overrides this and is remembered per agent.'),
   codexApprovalPolicy: Schema.union([...CODEX_APPROVAL_POLICIES]).default('on-request').description('Default Codex approval policy for new chat threads (on-request asks when needed; never disables prompts; untrusted is stricter).'),
   museEnabled: Schema.boolean().default(true).description('Enable the Muse agent in the Agent 会话 page and expose the muse_delegate tool (Meta Muse Code CLI must be installed and logged in).'),
   museCommand: Schema.string().default('').description('Path to the muse executable. Empty = use the SDK PATH discovery.'),

@@ -14,7 +14,7 @@
 左侧边栏只有一个 **Agent 会话** 入口（不再分别出现 Codex / Muse 两个入口）。打开后：
 
 - 侧栏顶部是一行 **Agent** 下拉选择器（当前 **Codex** / **Muse**，以后接入的 Agent 也会出现在这里，不会因为数量变多挤占侧栏），记住上次选择的 Agent。
-- **新对话** 按钮打开可滚动菜单，可以直接选「与 Codex 新对话」或「与 Muse 新对话」，也可以先切 Agent 下拉再点新对话。
+- **新对话** 按钮打开可滚动菜单，可以直接选「与 Codex 新对话」或「与 Muse 新对话」；选中后弹出 **新建会话** 对话框，在里面确认 Agent 和 **工作区目录**，点「开始会话」才会创建新会话。
 - 当前选中的 Agent 决定会话列表、模型/强度下拉、审批选项和设置菜单；每个 Agent 各自保留当前会话、设置与历史。
 - 扩展方式：客户端 `CHAT_CONFIGS` 与宿主 `CHAT_PROVIDERS` 都是注册表。新增一个 Agent 只需加一个页面配置、一个 Host 服务和对应路由描述，入口、Agent 下拉、新建菜单、共享路由守卫和认证都会自动复用。
 
@@ -27,7 +27,8 @@
 - **审批**：当 Codex 请求执行命令或写工作区外的文件时，页面底部会弹出审批卡片，由**你本人**选择「允许一次 / 本会话始终允许 / 拒绝 / 取消本回合」；插件没有让 Agent 自动批准的入口。审批选项来自 Codex 返回的 `availableDecisions`。
 - **订阅额度**：顶部显示账号（ChatGPT 类型、邮箱、Plus 套餐）、5 小时窗口和每周窗口的已用百分比、重置倒计时；额度随 `account/rateLimits/updated` 事件实时刷新。API Key 账号会显示为无订阅额度条。
 - **指定模型**：顶部下拉框的模型列表来自 Codex 的 `model/list`（本机账号当前可用模型）；选择模型后，推理强度（reasoning effort）下拉框按该模型支持的值更新。模型和强度随每次 `turn/start` 传入。
-- **设置菜单**：右上角「设置」里可以修改并持久化：工作区目录、模型、推理强度、审批策略（`on-request` / `untrusted` / `never`）和沙箱模式（`workspace-write` / `read-only` / `danger-full-access`）。工作区变更会清空当前对话视图并刷新该目录的对话列表；其余设置从下一回合开始生效。
+- **新建会话时选工作区**：点「新对话」/「与 X 新对话」会弹出 **新建会话** 对话框，可选择 Agent、填写工作区目录（绝对路径）后开始；同 Agent 默认带出当前工作区，切到别的 Agent 留空则用后者上次保存/默认工作区。确认后先保存工作区再创建新会话；这个 Agent 会记住该目录。不填或不变则沿用当前工作区。
+- **设置菜单**：右上角「设置」里可以修改并持久化：模型、推理强度、审批策略（`on-request` / `untrusted` / `never`）和沙箱模式（`workspace-write` / `read-only` / `danger-full-access`）；这些从下一回合开始生效。工作区不在这里改，而在新建会话时选择。
 - **停止/取消**：运行中点击「停止」会调用 `turn/interrupt`。
 
 实现上，它启动 **一个长期存活的官方 `codex app-server` 子进程**（stdio JSON-RPC 2.0），这与 Orca 的 Codex Chat 模式使用的是同一套官方协议（`initialize` / `thread/start` / `turn/start` / `turn/interrupt` / `model/list` / `account/rateLimits/read` 等）。它沿用你本机的 `~/.codex` 登录和配置，不复制 token、不操作浏览器、不使用私有 API。
@@ -41,7 +42,8 @@
 - **审批**：注册 `session.onApproval`；Muse 请求工具审批时，在输入框上方显示工具名、参数与原因，按钮直接来自 Muse 的 `availableChoices`（如「允许一次 / 本会话允许 / 拒绝」）。由**你本人**点击，插件把所选 `choiceId` 提交给 SDK；没有 Agent 自动批准的通道。
 - **订阅额度**：`client.readUsage()` 显示 Muse tier、窗口 / 每周已用百分比与重置倒计时，以及上下文 token 用量。未登录或读取失败时会提示先运行 `muse login`。
 - **模型与推理强度**：模型来自 `client.listModels()`；选择后通过 `setModel`（带 `providerId` / `profileId`）和 `setReasoningEffort` 应用到会话；模型选择器与推理强度下拉框在顶部。
-- **设置菜单**：工作区、模型、推理强度、Muse 审批模式（`onRequest` / `promptUnmatched` / `allowAll` / `denyUnmatched`）。Muse 没有 Codex 的沙箱三档，因此不显示沙箱项（始终 `--trust-workspace`，Muse host sandbox 保持开启）。
+- **新建会话时选工作区**：与 Codex 相同，「新对话」→ 新建会话对话框里选择工作区；同 Agent 默认带出当前工作区，切到 Muse 时留空使用 Muse 上次保存/默认工作区。
+- **设置菜单**：模型、推理强度、Muse 审批模式（`onRequest` / `promptUnmatched` / `allowAll` / `denyUnmatched`）。Muse 没有 Codex 的沙箱三档，因此不显示沙箱项（始终 `--trust-workspace`，Muse host sandbox 保持开启）。
 - **停止**：运行中点击「停止」调用 `turn.interrupt()`。
 
 > Muse 页面需要先完成一次 `muse login`（Meta 账号浏览器确认）。未登录时页面仍能打开并读到本机历史会话，但发送会失败并提示 `muse login`；额度为空。
@@ -116,7 +118,7 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 | `codexCommand` | 空 | `codex` 可执行文件 / `.cmd` / `.js` 路径；空 = 使用 PATH 中的 `codex` |
 | `codexModel` | 空 | Codex 页面默认模型（也作为 `codex_delegate --model`）；空 = Codex 自身默认 |
 | `codexSandbox` | `workspace-write` | 新 Codex 对话默认沙箱，也传给 `codex exec --sandbox`：`read-only` / `workspace-write` / `danger-full-access` |
-| `defaultWorkspace` | 空 | Codex 与 Muse 页面共用的默认工作区；空 = 按下方顺序自动选择。页面里保存的工作区优先于它 |
+| `defaultWorkspace` | 空 | Codex 与 Muse 页面共用的默认工作区；空 = 按下方顺序自动选择。新建会话对话框里选择的工作区会覆盖它并被该 Agent 记住 |
 | `codexApprovalPolicy` | `on-request` | Codex 页面新对话的默认审批策略：`on-request` / `untrusted` / `never` |
 | `museEnabled` | `true` | 是否启用 Muse 页面与 `muse_delegate` |
 | `museCommand` | 空 | `muse` 路径；空 = 自动定位官方安装器的原生二进制 / PATH |
@@ -128,23 +130,23 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 
 默认工作区按以下顺序解析（前者优先）：
 
-1. 页面「设置 → 工作区目录」里保存过的目录（Codex 存在 `~/.dsh/agent-delegation-codex.json`，Muse 存在 `~/.dsh/agent-delegation-muse.json`）；
+1. 「新建会话」对话框里选择并保存过的工作区（Codex 存在 `~/.dsh/agent-delegation-codex.json`，Muse 存在 `~/.dsh/agent-delegation-muse.json`）；
 2. 插件配置 `defaultWorkspace`（在 DSH 插件 → **Codex 会话与外部 Agent** 的配置里填绝对路径）；
 3. DSH 当前会话的 `workingDirectory`；
 4. DSH 已登记工作区列表里**最新的一个**（`workspaceRegistry.list()` 返回顺序的第一项）；
 5. 进程当前目录。
 
-没有设置 1、2 时，页面会落到第 4 步。你之前看到 `D:\projects\2.28` 就是这个原因——它是当时 DSH 工作区列表中最新的项目（2026-12-22 01:45 UTC 创建/更新），不是写死的。要固定成某个项目，在页面设置里改一次（该 Agent 会记住），或在插件配置里填 `defaultWorkspace`（对所有 Agent 页面生效）。
+没有设置 1、2 时，页面会落到第 4 步。你之前看到 `D:\projects\2.28` 就是这个原因——它是当时 DSH 工作区列表中最新的项目（2026-12-22 01:45 UTC 创建/更新），不是写死的。要固定成某个项目：新建会话时在对话框里填一次（该 Agent 会记住），或在插件配置里填 `defaultWorkspace`（对所有 Agent 页面生效）。
 
 ## 使用
 
 ### Codex 会话页面
 
 1. 打开 DSH 左侧边栏的 **Agent 会话**，Agent 下拉选择 **Codex**。
-2. 直接输入消息；Enter 发送，Shift+Enter 换行。第一次发送会以当前设置（工作区、模型、强度、审批策略、沙箱）创建 thread。
-3. 之后可以在同一对话里继续追问；用左侧对话列表切换历史，或点「新对话」开始新 thread。
+2. 直接输入消息；Enter 发送，Shift+Enter 换行。第一次发送会以当前设置（模型、强度、审批策略、沙箱）和当前工作区创建 thread。
+3. 之后可以在同一对话里继续追问；用左侧对话列表切换历史。点「新对话」→「与 Codex 新对话」→ 在 **新建会话** 对话框里确认工作区后点「开始会话」开始新 thread。
 4. 需要审批时在底部卡片选择；顶部实时显示订阅额度、上下文 token 用量。
-5. 右上角「设置」修改模型/强度/工作区/审批策略/沙箱；「刷新」重新读取额度、模型与对话列表。
+5. 右上角「设置」修改模型/强度/审批策略/沙箱；「刷新」重新读取额度、模型与对话列表。工作区在新建会话时设置。
 
 > 如果页面显示连接错误，点「重试」或「刷新」：插件会尝试重启 `codex app-server` 并恢复上次对话。请确认 `codex --version` 可用且已 `codex login`。
 
@@ -152,7 +154,7 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 
 1. 在终端运行一次 `muse login`（浏览器确认 Meta 账号）；确认 `muse --version` 可用。
 2. 在 **Agent 会话** 页面的 Agent 下拉切到 **Muse**（或点「新对话」→「与 Muse 新对话」）。
-3. 输入消息，Enter 发送、Shift+Enter 换行；顶部选择模型与推理强度，齿轮里改工作区与审批模式。
+3. 输入消息，Enter 发送、Shift+Enter 换行；顶部选择模型与推理强度，齿轮里改审批模式；工作区在「新对话」→ 新建会话对话框里设置。
 4. 有工具审批时在底部卡片选择；顶部实时显示 Muse 订阅额度和上下文 token。
 5. 左侧列表切换历史 Muse 会话或点「新对话」。
 

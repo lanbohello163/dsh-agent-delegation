@@ -188,28 +188,50 @@ describe('Codex chat page', () => {
 
     source.emit(baseSnapshot({ busy: false }))
     fireEvent.click(await screen.findByRole('button', { name: /新对话/ }))
+    const dialog = await screen.findByRole('dialog', { name: '新建会话' })
+    expect((within(dialog).getByLabelText('工作区目录') as HTMLInputElement).value).toBe('C:\\work\\project')
+    fireEvent.click(within(dialog).getByRole('button', { name: '开始会话' }))
     await waitFor(() => expect(calls.some(call => call.body.action === 'newThread')).toBe(true))
   })
 
-  it('opens the settings menu and saves model, effort, workspace, approval policy and sandbox', async () => {
+  it('opens the settings menu and saves model, effort, approval policy and sandbox', async () => {
     render(React.createElement(CodexChatPage))
     await screen.findByText('PONG')
     fireEvent.click(screen.getByRole('button', { name: /设置/ }))
     const dialog = await screen.findByRole('dialog', { name: 'Codex 设置' })
+    expect(within(dialog).queryByLabelText('工作区目录')).toBeNull()
     fireEvent.change(within(dialog).getByLabelText('模型'), { target: { value: 'm-b' } })
     // The current effort stays when the new model also supports it.
     expect((within(dialog).getByLabelText('推理强度') as HTMLSelectElement).value).toBe('low')
     fireEvent.change(within(dialog).getByLabelText('推理强度'), { target: { value: 'high' } })
-    fireEvent.change(within(dialog).getByLabelText('工作区目录'), { target: { value: 'C:\\work\\next' } })
     fireEvent.change(within(dialog).getByLabelText('审批策略'), { target: { value: 'never' } })
     fireEvent.change(within(dialog).getByLabelText('沙箱'), { target: { value: 'read-only' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保存并应用' }))
     await waitFor(() => expect(calls.some(call => call.body.action === 'saveSettings')).toBe(true))
     const saveCall = calls.find(call => call.body.action === 'saveSettings')!
     expect(saveCall.body.settings).toMatchObject({
-      workspace: 'C:\\work\\next', model: 'm-b', effort: 'high', approvalPolicy: 'never', sandbox: 'read-only',
+      model: 'm-b', effort: 'high', approvalPolicy: 'never', sandbox: 'read-only',
     })
+    expect(saveCall.body.settings).not.toHaveProperty('workspace')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Codex 设置' })).toBeNull())
+  })
+
+  it('sets the workspace in the new-session dialog before creating the thread', async () => {
+    render(React.createElement(CodexChatPage))
+    await screen.findByText('PONG')
+    fireEvent.click(screen.getByRole('button', { name: /新对话/ }))
+    const dialog = await screen.findByRole('dialog', { name: '新建会话' })
+    const workspace = within(dialog).getByLabelText('工作区目录') as HTMLInputElement
+    expect(workspace.value).toBe('C:\\work\\project')
+    fireEvent.change(workspace, { target: { value: 'C:\\work\\next' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '开始会话' }))
+    await waitFor(() => expect(calls.some(call => call.body.action === 'newThread')).toBe(true))
+    const saveIndex = calls.findIndex(call => call.body.action === 'saveSettings')
+    const newIndex = calls.findIndex(call => call.body.action === 'newThread')
+    expect(saveIndex).toBeGreaterThanOrEqual(0)
+    expect(newIndex).toBeGreaterThan(saveIndex)
+    expect(calls[saveIndex]!.body.settings).toMatchObject({ workspace: 'C:\\work\\next' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建会话' })).toBeNull())
   })
 
   it('shows a streaming placeholder while a turn is running, and errors from failed actions', async () => {
@@ -283,6 +305,7 @@ describe('Codex chat page', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Muse 设置' })
     expect(within(dialog).getByLabelText('审批模式')).toBeTruthy()
     expect(within(dialog).queryByLabelText('沙箱')).toBeNull()
+    expect(within(dialog).queryByLabelText('工作区目录')).toBeNull()
     const approvalSelect = within(dialog).getByLabelText('审批模式') as HTMLSelectElement
     expect([...approvalSelect.options].map(option => option.value)).toEqual(['onRequest', 'promptUnmatched', 'allowAll', 'denyUnmatched'])
   })
@@ -304,6 +327,10 @@ describe('Codex chat page', () => {
     expect(within(menu).getByRole('menuitem', { name: /与 Codex 新对话/ })).toBeTruthy()
     expect(within(menu).getByRole('menuitem', { name: /与 Muse 新对话/ })).toBeTruthy()
     fireEvent.click(within(menu).getByRole('menuitem', { name: /与 Codex 新对话/ }))
+    const newDialog = await screen.findByRole('dialog', { name: '新建会话' })
+    expect((within(newDialog).getByLabelText('Agent') as HTMLSelectElement).value).toBe('codex')
+    expect((within(newDialog).getByLabelText('工作区目录') as HTMLInputElement).value).toBe('')
+    fireEvent.click(within(newDialog).getByRole('button', { name: '开始会话' }))
     await waitFor(() => expect(calls.some(call => (call.url === 'http://localhost:3000/plugins/dsh-agent-delegation/action' || call.url.endsWith('/plugins/dsh-agent-delegation/action')) && call.body.action === 'newThread')).toBe(true))
     expect(await screen.findByLabelText('Codex 模型')).toBeTruthy()
     expect((screen.getByLabelText('切换 Agent') as HTMLSelectElement).value).toBe('codex')

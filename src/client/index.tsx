@@ -30,7 +30,6 @@ interface ChatPageConfig {
   welcomeTitle: string
   welcomeBody: string
   suggestions: string[]
-  workspaceHint: string
   modelHint: string
   approvalOptions: ChatOption[]
   approvalHint: string
@@ -53,7 +52,6 @@ const CODEX_CONFIG: ChatPageConfig = {
     '读取 README，指出可以改进的地方',
     '运行测试，并修复失败的测试',
   ],
-  workspaceHint: 'Codex 在这个目录里读写文件（绝对路径）。切换工作区会重置当前对话视图。',
   modelHint: '来自本机 Codex 的 model/list，表示你的订阅可用模型。',
   approvalOptions: [
     { value: 'on-request', label: 'on-request · 需要时询问（推荐）' },
@@ -84,7 +82,6 @@ const MUSE_CONFIG: ChatPageConfig = {
     '读取 README，指出可以改进的地方',
     '运行测试，并修复失败的测试',
   ],
-  workspaceHint: 'Muse 在这个目录里读写文件（绝对路径）。切换工作区会重置当前对话视图。',
   modelHint: '来自本机 Muse Code 的模型目录（listModels），选择你的订阅可用模型。',
   approvalOptions: [
     { value: 'onRequest', label: 'onRequest · 逐项询问（推荐）' },
@@ -624,17 +621,9 @@ function SettingsModal({ snapshot, config, onClose, onSave, saving, error }: {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, saving])
   return React.createElement('div', { className: 'ad-modal-backdrop', onMouseDown: closeOnBackdrop },
-    React.createElement('div', { className: 'ad-modal', role: 'dialog', 'aria-modal': true, 'aria-label': `${config.agentName} 设置` },
+      React.createElement('div', { className: 'ad-modal', role: 'dialog', 'aria-modal': true, 'aria-label': `${config.agentName} 设置` },
       React.createElement('h3', null, `${config.agentName} 设置`),
-      React.createElement('p', { className: 'ad-modal-sub' }, '更改立即保存；模型、推理强度、审批策略和沙箱从下一回合起生效，工作区变更会新建对话列表。'),
-      React.createElement('div', { className: 'ad-field' },
-        React.createElement('label', { htmlFor: 'ad-workspace' }, '工作区目录'),
-        React.createElement('input', {
-          id: 'ad-workspace', className: 'ad-input', value: String(form.workspace ?? ''), spellCheck: false,
-          onChange: (event: React.ChangeEvent<HTMLInputElement>) => set('workspace', event.target.value),
-        }),
-        React.createElement('div', { className: 'ad-field-hint' }, config.workspaceHint),
-      ),
+      React.createElement('p', { className: 'ad-modal-sub' }, '更改立即保存；模型、推理强度、审批策略和沙箱从下一回合起生效。工作区在新建会话时选择。'),
       React.createElement('div', { className: 'ad-field-row' },
         React.createElement('div', { className: 'ad-field' },
           React.createElement('label', { htmlFor: 'ad-model' }, '模型'),
@@ -691,17 +680,86 @@ function SettingsModal({ snapshot, config, onClose, onSave, saving, error }: {
   )
 }
 
+function NewSessionModal({ config, providerChoices, initialAgent, initialWorkspace, busy, error, onClose, onConfirm }: {
+  config: ChatPageConfig
+  providerChoices?: Array<{ id: string; label: string }>
+  initialAgent: string
+  initialWorkspace: string
+  busy: boolean
+  error: string
+  onClose: () => void
+  onConfirm: (agent: string, workspace: string) => void
+}): React.ReactElement {
+  const [agent, setAgent] = React.useState(initialAgent)
+  const [workspace, setWorkspace] = React.useState(initialWorkspace)
+  const closeOnBackdrop = (event: React.MouseEvent): void => {
+    if (event.target === event.currentTarget && !busy) onClose()
+  }
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !busy) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, busy])
+  const choices = providerChoices ?? [{ id: config.id, label: config.agentName }]
+  const currentWorkspace = String(workspace)
+  const chosenAgent = choices.find(choice => choice.id === agent) ?? choices[0]!
+  return React.createElement('div', { className: 'ad-modal-backdrop', onMouseDown: closeOnBackdrop },
+    React.createElement('div', { className: 'ad-modal', role: 'dialog', 'aria-modal': true, 'aria-label': '新建会话' },
+      React.createElement('h3', null, '新建会话'),
+      React.createElement('p', { className: 'ad-modal-sub' }, '选择 Agent 和工作区。会话会在该工作区里开始；保存后这个 Agent 会记住它，下次新建会默认带出。'),
+      choices.length > 1
+        ? React.createElement('div', { className: 'ad-field' },
+            React.createElement('label', { htmlFor: 'ad-new-agent' }, 'Agent'),
+            React.createElement('select', {
+              id: 'ad-new-agent', className: 'ad-select', style: { maxWidth: 'none', width: '100%' }, value: chosenAgent.id,
+              onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+                const next = event.target.value
+                setAgent(next)
+                // Switching to another agent starts from that agent's remembered/default workspace.
+                if (next !== config.id) setWorkspace('')
+                else if (workspace === '') setWorkspace(initialWorkspace)
+              },
+            }, choices.map(choice => React.createElement('option', { key: choice.id, value: choice.id }, choice.label))),
+          )
+        : null,
+      React.createElement('div', { className: 'ad-field' },
+        React.createElement('label', { htmlFor: 'ad-new-workspace' }, '工作区目录'),
+        React.createElement('input', {
+          id: 'ad-new-workspace', className: 'ad-input', value: currentWorkspace, spellCheck: false,
+          placeholder: chosenAgent.id === config.id ? String(initialWorkspace) : '留空 = 该 Agent 上次的工作区 / 默认工作区',
+          onChange: (event: React.ChangeEvent<HTMLInputElement>) => setWorkspace(event.target.value),
+        }),
+        React.createElement('div', { className: 'ad-field-hint' },
+          chosenAgent.id === config.id
+            ? '绝对路径。留空或保持不变 = 使用当前工作区；填别的目录 = 在该目录开始新会话。'
+            : '绝对路径。留空 = 使用该 Agent 上次保存的工作区（没有则用默认工作区）。',
+        ),
+      ),
+      error ? React.createElement('div', { className: 'ad-banner is-error' }, React.createElement('span', null, error)) : null,
+      React.createElement('div', { className: 'ad-modal-actions' },
+        React.createElement('button', { type: 'button', className: 'ad-btn', onClick: onClose, disabled: busy }, '取消'),
+        React.createElement('button', {
+          type: 'button', className: 'ad-btn ad-btn-primary', disabled: busy,
+          onClick: () => onConfirm(chosenAgent.id, currentWorkspace.trim()),
+        }, busy ? '创建中…' : '开始会话'),
+      ),
+    ),
+  )
+}
+
 interface ChatPageProps {
   config: ChatPageConfig
   providerChoices?: Array<{ id: string; label: string }>
   brandLabel?: string
   onSwitchProvider?: (id: string) => void
-  onSwitchProviderNew?: (id: string) => void
-  autoNewThread?: boolean
-  onAutoNewThreadDone?: () => void
+  onSwitchProviderNew?: (id: string, workspace?: string) => void
+  pendingNew?: { id: number; workspace?: string } | null
+  onPendingNewDone?: () => void
 }
 
-function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwitchProviderNew, autoNewThread, onAutoNewThreadDone }: ChatPageProps): React.ReactElement {
+function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwitchProviderNew, pendingNew, onPendingNewDone }: ChatPageProps): React.ReactElement {
   const [snapshot, setSnapshot] = React.useState<AnyRec | null>(null)
   const [draft, setDraft] = React.useState('')
   const [pending, setPending] = React.useState('')
@@ -713,10 +771,13 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
   const [approvalBusy, setApprovalBusy] = React.useState('')
   const [connectionError, setConnectionError] = React.useState('')
   const [newMenuOpen, setNewMenuOpen] = React.useState(false)
+  const [newDialog, setNewDialog] = React.useState<{ agent: string; workspace: string } | null>(null)
+  const [newDialogBusy, setNewDialogBusy] = React.useState(false)
+  const [newDialogError, setNewDialogError] = React.useState('')
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const stickToBottom = React.useRef(true)
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
-  const autoNewRef = React.useRef(false)
+  const handledPendingNewRef = React.useRef<number | undefined>(undefined)
   const brand = brandLabel ?? config.agentName
 
   const applySnapshot = React.useCallback((value: AnyRec | null | undefined) => {
@@ -791,17 +852,19 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
   }, [newMenuOpen])
 
   React.useEffect(() => {
-    if (autoNewThread !== true) {
-      autoNewRef.current = false
-      return
-    }
-    if (autoNewRef.current || snapshot === null || snapshot.ready !== true || snapshot.busy === true) return
-    autoNewRef.current = true
-    void act('newThread').then((ok) => {
-      if (ok) onAutoNewThreadDone?.()
-      else onAutoNewThreadDone?.()
-    })
-  }, [autoNewThread, snapshot, act, onAutoNewThreadDone])
+    if (pendingNew === null || pendingNew === undefined) return
+    if (handledPendingNewRef.current === pendingNew.id) return
+    if (snapshot === null || snapshot.ready !== true || snapshot.busy === true) return
+    handledPendingNewRef.current = pendingNew.id
+    void (async () => {
+      let ok = true
+      if (pendingNew.workspace !== undefined && pendingNew.workspace.length > 0) {
+        ok = await act('saveSettings', { settings: { workspace: pendingNew.workspace } }, 'newSession')
+      }
+      if (ok) await act('newThread', {}, 'newSession')
+      onPendingNewDone?.()
+    })()
+  }, [pendingNew, snapshot, act, onPendingNewDone])
 
   const send = React.useCallback(async (): Promise<void> => {
     const text = draft.trim()
@@ -838,7 +901,6 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
     try {
       const payload = await postAction(config.base, 'saveSettings', {
         settings: {
-          workspace: form.workspace,
           model: form.model,
           effort: form.effort,
           approvalPolicy: form.approvalPolicy,
@@ -868,6 +930,39 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
     await act('saveSettings', { settings: { effort } }, 'settings')
   }
 
+  const openNewDialog = (agentId: string): void => {
+    setNewMenuOpen(false)
+    setNewDialogError('')
+    setNewDialog({
+      agent: agentId,
+      workspace: agentId === config.id ? String(snapshotValue.settings?.workspace ?? '') : '',
+    })
+  }
+
+  const confirmNewDialog = async (agentId: string, workspace: string): Promise<void> => {
+    if (agentId !== config.id) {
+      setNewDialog(null)
+      onSwitchProviderNew?.(agentId, workspace.length > 0 ? workspace : undefined)
+      return
+    }
+    setNewDialogBusy(true)
+    setNewDialogError('')
+    try {
+      const currentWorkspace = String(snapshotValue.settings?.workspace ?? '')
+      if (workspace.length > 0 && workspace !== currentWorkspace) {
+        const saved = await postAction(config.base, 'saveSettings', { settings: { workspace } })
+        if (saved?.snapshot) applySnapshot(saved.snapshot)
+      }
+      const created = await postAction(config.base, 'newThread')
+      if (created?.snapshot) applySnapshot(created.snapshot)
+      setNewDialog(null)
+    } catch (error) {
+      setNewDialogError(errorText(error))
+    } finally {
+      setNewDialogBusy(false)
+    }
+  }
+
   const threadTitle = snapshotValue.thread?.name || snapshotValue.thread?.preview || '新对话'
   const dotClass = snapshotValue.phase === 'error' ? 'is-err' : busy ? 'is-busy' : ready ? 'is-ok' : ''
   const spinner = pending !== '' || snapshotValue.phase === 'starting' || snapshotValue.phase === 'idle'
@@ -889,7 +984,7 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
               type: 'button', className: 'ad-new', disabled: busy || pending !== '',
               onClick: () => {
                 if (providerChoices !== undefined && providerChoices.length > 0) setNewMenuOpen(open => !open)
-                else void act('newThread')
+                else openNewDialog(config.id)
               },
               title: providerChoices !== undefined && providerChoices.length > 0 ? '新建会话' : `新建 ${config.agentName} 对话`,
               ...(providerChoices !== undefined && providerChoices.length > 0
@@ -902,9 +997,7 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
                     key: choice.id, type: 'button', role: 'menuitem',
                     onClick: () => {
                       setNewMenuOpen(false)
-                      if (choice.id === config.id) void act('newThread')
-                      else if (onSwitchProviderNew !== undefined) onSwitchProviderNew(choice.id)
-                      else onSwitchProvider?.(choice.id)
+                      openNewDialog(choice.id)
                     },
                   }, `与 ${choice.label} 新对话`, React.createElement('span', { className: 'ad-menu-key' }, config.id === choice.id ? '当前' : '新建'))),
                 )
@@ -989,8 +1082,8 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
                 )
               : null,
             React.createElement('button', {
-              type: 'button', className: 'ad-btn ad-mobile-only', title: `新建 ${config.agentName} 对话`, disabled: busy || pending !== '',
-              onClick: () => { void act('newThread') },
+              type: 'button', className: 'ad-btn ad-mobile-only', title: '新建会话', disabled: busy || pending !== '',
+              onClick: () => openNewDialog(config.id),
             }, React.createElement(IconPlus), '新对话'),
             models.length > 0
               ? React.createElement('select', {
@@ -1139,6 +1232,18 @@ function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwi
               error: settingsError,
             })
           : null,
+        newDialog !== null
+          ? React.createElement(NewSessionModal, {
+              config,
+              providerChoices,
+              initialAgent: newDialog.agent,
+              initialWorkspace: newDialog.workspace,
+              busy: newDialogBusy,
+              error: newDialogError,
+              onClose: () => { if (!newDialogBusy) setNewDialog(null) },
+              onConfirm: (agentId: string, workspace: string) => { void confirmNewDialog(agentId, workspace) },
+            })
+          : null,
       ),
     ),
   )
@@ -1164,7 +1269,8 @@ function AgentsPage(): React.ReactElement {
       return ids[0]!
     }
   })
-  const [freshRequest, setFreshRequest] = React.useState(0)
+  const [pendingNew, setPendingNew] = React.useState<{ id: number; workspace?: string } | null>(null)
+  const pendingSeq = React.useRef(0)
   const config = CHAT_CONFIGS.find(entry => entry.id === providerId) ?? CHAT_CONFIGS[0]!
   const remember = (id: string): void => {
     try { localStorage.setItem('dsh-agent-delegation.provider', id) } catch { /* storage unavailable */ }
@@ -1174,11 +1280,15 @@ function AgentsPage(): React.ReactElement {
     remember(id)
     setProviderId(id)
   }
-  const switchProviderNew = (id: string): void => {
+  const switchProviderNew = (id: string, workspace?: string): void => {
     if (!ids.includes(id)) return
     remember(id)
     setProviderId(id)
-    setFreshRequest(value => value + 1)
+    pendingSeq.current += 1
+    setPendingNew({
+      id: pendingSeq.current,
+      ...(workspace === undefined || workspace.length === 0 ? {} : { workspace }),
+    })
   }
   return React.createElement(ChatPage, {
     key: providerId,
@@ -1187,8 +1297,8 @@ function AgentsPage(): React.ReactElement {
     providerChoices: CHAT_CONFIGS.map(entry => ({ id: entry.id, label: entry.agentName })),
     onSwitchProvider: switchProvider,
     onSwitchProviderNew: switchProviderNew,
-    autoNewThread: freshRequest > 0,
-    onAutoNewThreadDone: () => setFreshRequest(0),
+    pendingNew,
+    onPendingNewDone: () => setPendingNew(null),
   })
 }
 

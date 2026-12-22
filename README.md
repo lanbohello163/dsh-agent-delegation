@@ -14,7 +14,7 @@ Use external coding agents directly inside **DeepSeek Harness (DSH)**. The left 
 The left sidebar has a single **Agent 会话** entry (no separate Codex / Muse entries). Inside:
 
 - An **Agent** dropdown at the top of the page sidebar (currently **Codex** / **Muse**, with future agents appearing there too without eating sidebar width); the last selected agent is remembered.
-- **新对话** opens a scrollable menu to start a new Codex or Muse session directly (or switch the dropdown first and create there).
+- **新对话** opens a scrollable menu to pick "与 Codex 新对话" or "与 Muse 新对话"; that opens a **新建会话** dialog to confirm the Agent and **工作区目录** before clicking 开始会话.
 - The selected provider drives the session list, model/effort dropdowns, approval options and settings menu; each provider keeps its own active session, settings and history.
 - Extension: the browser `CHAT_CONFIGS` and the host `CHAT_PROVIDERS` are registries. Adding another agent means adding one page config, one host service and its route descriptor; the entry, agent dropdown, new-session menu, shared route guards and authentication are reused automatically.
 
@@ -27,7 +27,8 @@ After installing and enabling the bundle, open **Agent 会话** in the left side
 - **Approvals**: when Codex asks to run a command or write outside the workspace, a card appears above the composer and **you** choose allow once / allow for session / decline / cancel turn. The choices come from Codex's `availableDecisions`; there is no agent-facing auto-approve path.
 - **Subscription quota**: the top bar shows the account (ChatGPT type, email, plan), the 5-hour and weekly usage percentages and reset countdowns, refreshed live from `account/rateLimits/updated`. API-key accounts show as having no subscription quota bars.
 - **Model selection**: the model dropdown comes from Codex's `model/list` (the models available to your account); the reasoning-effort dropdown updates to the selected model's supported values. Model and effort are sent with every `turn/start`.
-- **Settings menu**: the gear opens a dialog to edit and persist workspace directory, model, effort, approval policy (`on-request` / `untrusted` / `never`) and sandbox mode (`workspace-write` / `read-only` / `danger-full-access`). A workspace change clears the current thread view and refreshes that directory's thread list; other settings take effect from the next turn.
+- **Workspace is chosen when creating a session**: clicking 新对话 / 与 X 新对话 opens a **新建会话** dialog where you confirm the Agent and **工作区目录** before clicking 开始会话. For the same agent the current workspace is prefilled; switching to another agent leaves it blank so that agent's saved/default workspace is used. Confirming saves the workspace first and then creates the new session; the agent remembers that directory.
+- **Settings menu**: the gear opens a dialog to edit and persist model, effort, approval policy (`on-request` / `untrusted` / `never`) and sandbox mode (`workspace-write` / `read-only` / `danger-full-access`); they take effect from the next turn. Workspace is not edited here — it is chosen when creating a session.
 - **Stop**: clicking 停止 while a turn runs calls `turn/interrupt`.
 
 Under the hood it starts **one long-lived official `codex app-server` child process** (stdio JSON-RPC 2.0) — the same official protocol Orca's Codex Chat mode uses (`initialize`, `thread/start`, `turn/start`, `turn/interrupt`, `model/list`, `account/rateLimits/read`, …). It uses your existing `~/.codex` login/config; no token copying, browser automation or private APIs.
@@ -41,7 +42,8 @@ Switch the **Agent** dropdown at the top of the **Agent 会话** sidebar to **Mu
 - **Approvals**: registers `session.onApproval`; when Muse asks to approve a tool, a card shows the tool name, arguments and reason, with buttons generated from Muse's `availableChoices` (e.g. allow once / allow for session / deny). Only you can choose; the plugin submits the chosen `choiceId` to the SDK.
 - **Subscription quota**: `client.readUsage()` fills the top quota bars (tier, window/weekly used percentages and reset countdowns) and context token usage. If not logged in or unavailable, the page asks you to run `muse login`.
 - **Model and effort**: models come from `client.listModels()`; selecting one calls `setModel` (with `providerId` / `profileId`) and `setReasoningEffort` on the session.
-- **Settings menu**: workspace, model, effort and Muse approval mode (`onRequest` / `promptUnmatched` / `allowAll` / `denyUnmatched`). Muse has no Codex sandbox modes, so there is no sandbox field (it always runs `--trust-workspace` while the Muse host sandbox stays on).
+- **Workspace is chosen when creating a session**: same as Codex — 新对话 → 新建会话 dialog; the same agent prefills the current workspace and switching to Muse leaves it blank to use Muse's saved/default workspace.
+- **Settings menu**: model, effort and Muse approval mode (`onRequest` / `promptUnmatched` / `allowAll` / `denyUnmatched`). Muse has no Codex sandbox modes, so there is no sandbox field (it always runs `--trust-workspace` while the Muse host sandbox stays on).
 - **Stop**: 停止 calls `turn.interrupt()`.
 
 > The Muse page needs a one-time `muse login` (Meta account approval in the browser). Before login the page still opens and shows local session history, but sending fails with a `muse login` hint and quota is empty.
@@ -116,7 +118,7 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 | `codexCommand` | empty | Path to `codex` executable / `.cmd` / `.js`; empty = `codex` on PATH |
 | `codexModel` | empty | Default model for the Codex page (also `--model` for `codex_delegate`); empty = Codex default |
 | `codexSandbox` | `workspace-write` | Default sandbox for new chat threads, and passed to `codex exec --sandbox`: `read-only` / `workspace-write` / `danger-full-access` |
-| `defaultWorkspace` | empty | Default workspace shared by the Codex and Muse pages; empty = automatic (see below). A workspace saved in the page overrides it |
+| `defaultWorkspace` | empty | Default workspace shared by the Codex and Muse pages; empty = automatic (see below). The workspace chosen in the 新建会话 dialog overrides it and is remembered per agent |
 | `codexApprovalPolicy` | `on-request` | Default approval policy for new Codex chat threads: `on-request` / `untrusted` / `never` |
 | `museEnabled` | `true` | Enable the Muse chat page and `muse_delegate` |
 | `museCommand` | empty | Path to `muse`; empty = auto-locate the official installer's native binary / PATH |
@@ -128,13 +130,13 @@ Configure under **Plugins → Agent delegation** in DSH. Every field is optional
 
 The default workspace is resolved in this order (first wins):
 
-1. the directory saved by the page's **设置 → 工作区目录** (Codex: `~/.dsh/agent-delegation-codex.json`; Muse: `~/.dsh/agent-delegation-muse.json`);
+1. the directory chosen and saved in the **新建会话** dialog (Codex: `~/.dsh/agent-delegation-codex.json`; Muse: `~/.dsh/agent-delegation-muse.json`);
 2. the plugin config `defaultWorkspace` (set an absolute path under DSH Plugins → **Codex 会话与外部 Agent**);
 3. the DSH session's current `workingDirectory`;
 4. the **most recent** registered DSH workspace (the first item from `workspaceRegistry.list()`);
 5. the process cwd.
 
-Without 1 or 2 the page falls to step 4. That is why you saw `D:\projects\2.28`: it was the newest workspace in DSH's registry (created/updated 2026-12-22 01:45 UTC), not a hardcoded path. To pin a project, change it once in the page settings (remembered per agent) or set `defaultWorkspace` in the plugin config (applies to all agent pages).
+Without 1 or 2 the page falls to step 4. That is why you saw `D:\projects\2.28`: it was the newest workspace in DSH's registry (created/updated 2026-12-22 01:45 UTC), not a hardcoded path. To pin a project, enter it once in the 新建会话 dialog (remembered per agent) or set `defaultWorkspace` in the plugin config (applies to all agent pages).
 
 ## Usage
 
@@ -142,9 +144,9 @@ Without 1 or 2 the page falls to step 4. That is why you saw `D:\projects\2.28`:
 
 1. Open **Agent 会话** in the DSH left sidebar and pick **Codex** in the Agent dropdown.
 2. Type a message; Enter sends, Shift+Enter inserts a newline. The first send creates a thread using the current workspace, model, effort, approval policy and sandbox.
-3. Keep asking in the same thread; use the thread list to switch history or **新对话** for a fresh thread.
+3. Keep asking in the same thread; use the thread list to switch history. To start a new thread, click **新对话** → 与 Codex 新对话, confirm the workspace in the **新建会话** dialog, then click 开始会话.
 4. Answer approval cards at the bottom; the top bar shows live subscription quota and context token usage.
-5. The gear edits model / effort / workspace / approval policy / sandbox; 刷新 re-reads quota, models and threads.
+5. The gear edits model / effort / approval policy / sandbox; 刷新 re-reads quota, models and threads. Workspace is set when creating a new session.
 
 > If the page shows a connection error, click 重试 or 刷新: the plugin restarts `codex app-server` and tries to restore the last thread. Make sure `codex --version` works and you have run `codex login`.
 
@@ -152,7 +154,7 @@ Without 1 or 2 the page falls to step 4. That is why you saw `D:\projects\2.28`:
 
 1. Run `muse login` once in a terminal (approve the Meta account in the browser); make sure `muse --version` works.
 2. Switch the Agent dropdown in **Agent 会话** to **Muse** (or click 新对话 → 与 Muse 新对话).
-3. Send a message (Enter sends, Shift+Enter inserts a newline); pick model/effort at the top and use the gear for workspace and approval mode.
+3. Send a message (Enter sends, Shift+Enter inserts a newline); pick model/effort at the top and use the gear for approval mode; set the workspace in the **新建会话** dialog opened from 新对话.
 4. Answer tool-approval cards at the bottom; quota and context usage are shown at the top.
 5. Switch Muse sessions from the sidebar or start a new one with 新对话.
 
