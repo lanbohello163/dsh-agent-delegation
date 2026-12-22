@@ -108,7 +108,9 @@ export function resolveMuseBinary(command?: string): string | undefined {
   const configured = (command ?? '').trim()
   const fromCandidate = (candidate: string, allowMissingPath: boolean): string | undefined => {
     if (isShim(basename(candidate))) {
-      return nativeBinaryFromShim(candidate) ?? (existsSync(candidate) || allowMissingPath ? candidate : undefined)
+      // A .cmd/.ps1 shim cannot be spawned without a shell; only the native
+      // binary beside it is usable by the SDK. If none exists, report not found.
+      return nativeBinaryFromShim(candidate)
     }
     if (existsSync(candidate) || allowMissingPath) return candidate
     return undefined

@@ -183,4 +183,10 @@ describe('resolveMuseBinary', () => {
   it('echoes an explicit non-existent path so the SDK reports the real spawn error', () => {
     expect(resolveMuseBinary('C:\\nowhere\\muse.exe')).toBe('C:\\nowhere\\muse.exe')
   })
+
+  it('does not hand a bare .cmd shim (without a native binary) to the SDK', () => {
+    const dir = tempDir('fake-muse-shim-only-')
+    writeFileSync(join(dir, 'muse.cmd'), '@echo off\r\n', 'utf8')
+    expect(resolveMuseBinary(join(dir, 'muse.cmd'))).toBeUndefined()
+  })
 })
