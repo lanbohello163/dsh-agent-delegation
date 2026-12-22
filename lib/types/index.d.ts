@@ -27,6 +27,8 @@ export { registerCodexChatRoutes } from './codex-chat-routes.js';
 export { registerMuseChatRoutes, registerChatRoutes } from './codex-chat-routes.js';
 export { MuseChatService } from './muse-chat.js';
 export type { MuseChatSettings, MuseChatSnapshot, MuseChatServiceOptions } from './muse-chat.js';
+export { CHAT_PROVIDERS, registerChatProviders, resolveDshWorkspace } from './chat-providers.js';
+export type { ChatProviderDescriptor } from './chat-providers.js';
 export declare const name = "agent-delegation";
 export declare const inject: string[];
 export declare function apply(ctx: Context, config?: ConfigType): void;

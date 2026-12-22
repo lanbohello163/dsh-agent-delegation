@@ -3,6 +3,16 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。每个版本在 `CHANGELOG.md` 中对应一个 `## [x.y.z]` 小节，
 发布工作流会把它提取为 GitHub Release 的说明。
 
+## [0.3.1] - 2026-12-22
+
+### Changed
+
+- **合并为单一入口「Agent 会话」**：左侧边栏不再分别列出 Codex / Muse，只保留一个 **Agent 会话** 入口；页面侧栏顶部用 **Codex / Muse** 标签切换 Agent，并记住上次选择。
+- 「新对话」改为菜单：可直接选「与 Codex 新对话」或「与 Muse 新对话」，不必先切标签；当前 Agent 的会话列表、模型/推理强度、审批选项和设置菜单随标签切换。
+- 客户端 provider 配置改为 `CHAT_CONFIGS` 注册表、宿主改为 `CHAT_PROVIDERS` 注册表（`src/chat-providers.ts`）；新增一个 Agent 只需增加配置 + 服务/路由描述，入口、标签、新建菜单、共享路由守卫和 DSH 认证自动复用。
+- 宿主侧重复的 Codex/Muse 服务创建与工作区解析合并为 `registerChatProviders` / `resolveDshWorkspace`；旧 `codex-chat` / `muse-chat` 两个主面板与侧边栏注册被替换为 `agent-chat`。
+- 测试：75 条（新增 1 条统一入口交互测试：切换 Codex/Muse、新建菜单、从 Muse 直接新建 Codex 会话并触发 `newThread`）。`CodexChatPage` / `MuseChatPage` 仍作为组件导出供单独渲染与测试。
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

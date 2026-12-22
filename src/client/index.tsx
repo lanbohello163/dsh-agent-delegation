@@ -20,6 +20,7 @@ type AnyRec = Record<string, any>
 interface ChatOption { value: string; label: string }
 
 interface ChatPageConfig {
+  id: string
   base: string
   panelId: string
   agentName: string
@@ -38,6 +39,7 @@ interface ChatPageConfig {
 }
 
 const CODEX_CONFIG: ChatPageConfig = {
+  id: 'codex',
   base: CODEX_BASE,
   panelId: CODEX_PANEL_ID,
   agentName: 'Codex',
@@ -68,6 +70,7 @@ const CODEX_CONFIG: ChatPageConfig = {
 }
 
 const MUSE_CONFIG: ChatPageConfig = {
+  id: 'muse',
   base: MUSE_BASE,
   panelId: MUSE_PANEL_ID,
   agentName: 'Muse',
@@ -93,6 +96,8 @@ const MUSE_CONFIG: ChatPageConfig = {
   sandboxOptions: null,
   sandboxHint: '',
 }
+
+const CHAT_CONFIGS: readonly ChatPageConfig[] = [CODEX_CONFIG, MUSE_CONFIG]
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -242,6 +247,16 @@ const CSS = `
 .ad-brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent); }
 .ad-new { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); cursor: pointer; font-size: 12px; white-space: nowrap; }
 .ad-new:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-overlay); }
+.ad-new-wrap { position: relative; flex: none; }
+.ad-new-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; min-width: 188px; padding: 5px; display: flex; flex-direction: column; gap: 2px; background: var(--dsw-alias-bg-overlay); border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; box-shadow: 0 12px 30px color-mix(in srgb, #000 24%, transparent); }
+.ad-new-menu button { display: flex; align-items: center; gap: 6px; text-align: left; padding: 7px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer; font-size: 12px; white-space: nowrap; }
+.ad-new-menu button:hover { background: var(--dsw-alias-bg-layer-2); }
+.ad-new-menu .ad-menu-key { color: var(--dsw-alias-label-secondary); font-size: 10px; margin-left: auto; }
+.ad-provider-tabs { display: flex; gap: 4px; padding: 0 12px 8px; flex-wrap: wrap; }
+.ad-provider-tab { flex: 1; min-width: 68px; padding: 5px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; font-size: 11.5px; text-align: center; }
+.ad-provider-tab:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
+.ad-provider-tab.is-active { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 13%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent); color: var(--dsw-alias-label-primary); font-weight: 600; }
+.ad-provider-badge { flex: none; padding: 1px 6px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 5px; color: var(--dsw-alias-label-secondary); font-size: 10.5px; }
 .ad-mobile-only { display: none !important; }
 .ad-page button:disabled { opacity: .45; cursor: not-allowed; }
 .ad-side-work { margin: 0 12px 8px; padding: 7px 9px; border-radius: 8px; background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); font-size: 11px; display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -675,7 +690,17 @@ function SettingsModal({ snapshot, config, onClose, onSave, saving, error }: {
   )
 }
 
-function ChatPage({ config }: { config: ChatPageConfig }): React.ReactElement {
+interface ChatPageProps {
+  config: ChatPageConfig
+  providerChoices?: Array<{ id: string; label: string }>
+  brandLabel?: string
+  onSwitchProvider?: (id: string) => void
+  onSwitchProviderNew?: (id: string) => void
+  autoNewThread?: boolean
+  onAutoNewThreadDone?: () => void
+}
+
+function ChatPage({ config, providerChoices, brandLabel, onSwitchProvider, onSwitchProviderNew, autoNewThread, onAutoNewThreadDone }: ChatPageProps): React.ReactElement {
   const [snapshot, setSnapshot] = React.useState<AnyRec | null>(null)
   const [draft, setDraft] = React.useState('')
   const [pending, setPending] = React.useState('')
@@ -686,9 +711,12 @@ function ChatPage({ config }: { config: ChatPageConfig }): React.ReactElement {
   const [dismissedWarning, setDismissedWarning] = React.useState('')
   const [approvalBusy, setApprovalBusy] = React.useState('')
   const [connectionError, setConnectionError] = React.useState('')
+  const [newMenuOpen, setNewMenuOpen] = React.useState(false)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const stickToBottom = React.useRef(true)
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
+  const autoNewRef = React.useRef(false)
+  const brand = brandLabel ?? config.agentName
 
   const applySnapshot = React.useCallback((value: AnyRec | null | undefined) => {
     if (value !== null && typeof value === 'object') {
@@ -750,6 +778,29 @@ function ChatPage({ config }: { config: ChatPageConfig }): React.ReactElement {
       setPending('')
     }
   }, [applySnapshot])
+
+  React.useEffect(() => {
+    if (!newMenuOpen) return
+    const close = (event: MouseEvent): void => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('.ad-new-wrap') === null || target?.closest('.ad-new-wrap') === undefined) setNewMenuOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [newMenuOpen])
+
+  React.useEffect(() => {
+    if (autoNewThread !== true) {
+      autoNewRef.current = false
+      return
+    }
+    if (autoNewRef.current || snapshot === null || snapshot.ready !== true || snapshot.busy === true) return
+    autoNewRef.current = true
+    void act('newThread').then((ok) => {
+      if (ok) onAutoNewThreadDone?.()
+      else onAutoNewThreadDone?.()
+    })
+  }, [autoNewThread, snapshot, act, onAutoNewThreadDone])
 
   const send = React.useCallback(async (): Promise<void> => {
     const text = draft.trim()
@@ -830,13 +881,45 @@ function ChatPage({ config }: { config: ChatPageConfig }): React.ReactElement {
         React.createElement('div', { className: 'ad-side-head' },
           React.createElement('span', { className: 'ad-brand' },
             React.createElement('span', { className: 'ad-brand-mark' }, React.createElement(Glyph, { size: 16 })),
-            config.agentName,
+            brand,
           ),
-          React.createElement('button', {
-            type: 'button', className: 'ad-new', disabled: busy || pending !== '',
-            onClick: () => { void act('newThread') }, title: `新建 ${config.agentName} 对话`,
-          }, React.createElement(IconPlus), '新对话'),
+          React.createElement('div', { className: 'ad-new-wrap' },
+            React.createElement('button', {
+              type: 'button', className: 'ad-new', disabled: busy || pending !== '',
+              onClick: () => {
+                if (providerChoices !== undefined && providerChoices.length > 0) setNewMenuOpen(open => !open)
+                else void act('newThread')
+              },
+              title: providerChoices !== undefined && providerChoices.length > 0 ? '新建会话' : `新建 ${config.agentName} 对话`,
+              ...(providerChoices !== undefined && providerChoices.length > 0
+                ? { 'aria-haspopup': 'menu', 'aria-expanded': newMenuOpen }
+                : {}),
+            }, React.createElement(IconPlus), '新对话'),
+            providerChoices !== undefined && providerChoices.length > 0 && newMenuOpen
+              ? React.createElement('div', { className: 'ad-new-menu', role: 'menu', 'aria-label': '新建会话' },
+                  providerChoices.map(choice => React.createElement('button', {
+                    key: choice.id, type: 'button', role: 'menuitem',
+                    onClick: () => {
+                      setNewMenuOpen(false)
+                      if (choice.id === config.id) void act('newThread')
+                      else if (onSwitchProviderNew !== undefined) onSwitchProviderNew(choice.id)
+                      else onSwitchProvider?.(choice.id)
+                    },
+                  }, `与 ${choice.label} 新对话`, React.createElement('span', { className: 'ad-menu-key' }, config.id === choice.id ? '当前' : '新建'))),
+                )
+              : null,
+          ),
         ),
+        providerChoices !== undefined && providerChoices.length > 1
+          ? React.createElement('div', { className: 'ad-provider-tabs', role: 'tablist', 'aria-label': '选择 Agent' },
+              providerChoices.map(choice => React.createElement('button', {
+                key: choice.id, type: 'button', role: 'tab',
+                'aria-selected': choice.id === config.id,
+                className: 'ad-provider-tab' + (choice.id === config.id ? ' is-active' : ''),
+                onClick: () => { if (choice.id !== config.id) onSwitchProvider?.(choice.id) },
+              }, choice.label)),
+            )
+          : null,
         React.createElement('div', { className: 'ad-side-work', title: snapshotValue.settings?.workspace },
           React.createElement('span', null, '📁'),
           React.createElement('span', null, basename(String(snapshotValue.settings?.workspace ?? '')) || '工作区'),
@@ -870,9 +953,22 @@ function ChatPage({ config }: { config: ChatPageConfig }): React.ReactElement {
           React.createElement('div', { className: 'ad-titlewrap' },
             React.createElement('span', { className: 'ad-title', title: threadTitle }, threadTitle),
             React.createElement('span', { className: 'ad-dot ' + dotClass, title: snapshotValue.error || snapshotValue.phase }),
+            providerChoices !== undefined && providerChoices.length > 0
+              ? React.createElement('span', { className: 'ad-provider-badge' }, config.agentName)
+              : null,
             busy ? React.createElement('span', { className: 'ad-typing', style: { fontSize: '11px' } }, React.createElement('span', { className: 'ad-spinner' }), '运行中') : null,
           ),
           React.createElement('div', { className: 'ad-top-controls' },
+            providerChoices !== undefined && providerChoices.length > 1
+              ? React.createElement('select', {
+                  className: 'ad-select ad-mobile-only', style: { maxWidth: '120px' }, value: config.id,
+                  'aria-label': '选择 Agent', title: '选择 Agent',
+                  onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+                    const next = event.target.value
+                    if (next !== config.id) onSwitchProvider?.(next)
+                  },
+                }, providerChoices.map(choice => React.createElement('option', { key: choice.id, value: choice.id }, choice.label)))
+              : null,
             threads.length > 0
               ? React.createElement('select', {
                   className: 'ad-select ad-mobile-only', style: { maxWidth: '140px' }, value: String(snapshotValue.activeThreadId ?? ''),
@@ -1050,30 +1146,63 @@ function MuseChatPage(): React.ReactElement {
   return React.createElement(ChatPage, { config: MUSE_CONFIG })
 }
 
+const AGENT_PANEL_ID = 'agent-chat'
+
+function AgentsPage(): React.ReactElement {
+  const ids = CHAT_CONFIGS.map(config => config.id)
+  const [providerId, setProviderId] = React.useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('dsh-agent-delegation.provider')
+      return saved !== null && ids.includes(saved) ? saved : ids[0]!
+    } catch {
+      return ids[0]!
+    }
+  })
+  const [freshRequest, setFreshRequest] = React.useState(0)
+  const config = CHAT_CONFIGS.find(entry => entry.id === providerId) ?? CHAT_CONFIGS[0]!
+  const remember = (id: string): void => {
+    try { localStorage.setItem('dsh-agent-delegation.provider', id) } catch { /* storage unavailable */ }
+  }
+  const switchProvider = (id: string): void => {
+    if (!ids.includes(id) || id === providerId) return
+    remember(id)
+    setProviderId(id)
+  }
+  const switchProviderNew = (id: string): void => {
+    if (!ids.includes(id)) return
+    remember(id)
+    setProviderId(id)
+    setFreshRequest(value => value + 1)
+  }
+  return React.createElement(ChatPage, {
+    key: providerId,
+    config,
+    brandLabel: 'Agent 会话',
+    providerChoices: CHAT_CONFIGS.map(entry => ({ id: entry.id, label: entry.agentName })),
+    onSwitchProvider: switchProvider,
+    onSwitchProviderNew: switchProviderNew,
+    autoNewThread: freshRequest > 0,
+    onAutoNewThreadDone: () => setFreshRequest(0),
+  })
+}
+
 function apply(ctx: AnyRec): void {
   ctx.slots.inject('main', function* () {
-    yield ctx.slots.register({ name: 'main', key: CODEX_PANEL_ID }, CodexChatPage)
-    yield ctx.slots.register({ name: 'main', key: MUSE_PANEL_ID }, MuseChatPage)
+    yield ctx.slots.register({ name: 'main', key: AGENT_PANEL_ID }, AgentsPage)
   })
   ctx.slots.inject('sidebar.panellist', function* () {
     yield ctx.slots.register({
       name: 'sidebar.panellist',
-      id: CODEX_PANEL_ID,
+      id: AGENT_PANEL_ID,
       order: -10,
-      label: () => 'Codex',
-    }, SidebarIcon)
-    yield ctx.slots.register({
-      name: 'sidebar.panellist',
-      id: MUSE_PANEL_ID,
-      order: -9,
-      label: () => 'Muse',
+      label: () => 'Agent 会话',
     }, SidebarIcon)
   })
 }
 
 export { apply }
 export const inject = ['slots']
-export { CodexChatPage, MuseChatPage }
+export { AgentsPage, CodexChatPage, MuseChatPage }
 
 declare global {
   interface Window {

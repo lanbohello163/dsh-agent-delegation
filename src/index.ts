@@ -17,9 +17,7 @@ import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { Config, DEFAULT_CONFIG, type Config as ConfigType } from './config.js'
 import { DelegationError, runCodex } from './codex-run.js'
 import { runMuse } from './muse-run.js'
-import { CodexChatService } from './codex-chat.js'
-import { registerCodexChatRoutes, registerMuseChatRoutes } from './codex-chat-routes.js'
-import { MuseChatService } from './muse-chat.js'
+import { registerChatProviders } from './chat-providers.js'
 
 export { Config } from './config.js'
 export { DEFAULT_CONFIG } from './config.js'
@@ -34,6 +32,8 @@ export { registerCodexChatRoutes } from './codex-chat-routes.js'
 export { registerMuseChatRoutes, registerChatRoutes } from './codex-chat-routes.js'
 export { MuseChatService } from './muse-chat.js'
 export type { MuseChatSettings, MuseChatSnapshot, MuseChatServiceOptions } from './muse-chat.js'
+export { CHAT_PROVIDERS, registerChatProviders, resolveDshWorkspace } from './chat-providers.js'
+export type { ChatProviderDescriptor } from './chat-providers.js'
 
 export const name = 'agent-delegation'
 export const inject = ['tools']
@@ -82,84 +82,10 @@ export function apply(ctx: Context, config: ConfigType = DEFAULTS): void {
   const timeoutSec = Number.isFinite(settings.timeoutSec) && settings.timeoutSec > 0 ? settings.timeoutSec : 0
   const maxResultChars = settings.maxResultChars > 0 ? settings.maxResultChars : 12_000
 
-  // The Codex chat page is a browser surface; only profiles with a webServer
-  // and an inject-capable context need the host service (and its state file).
-  if (settings.codexEnabled && typeof (ctx as unknown as { inject?: unknown }).inject === 'function') {
-    const service = new CodexChatService({
-      codexCommand: settings.codexCommand,
-      defaultModel: settings.codexModel,
-      defaultSandbox: settings.codexSandbox,
-      defaultApprovalPolicy: settings.codexApprovalPolicy,
-      defaultWorkspace: settings.codexWorkspace,
-      resolveWorkspace: () => {
-        try {
-          const value = (ctx as unknown as { get?: (name: string) => unknown }).get?.('workingDirectory') as
-            | { get?: () => unknown }
-            | undefined
-          const cwd = value?.get?.()
-          return typeof cwd === 'string' ? cwd : undefined
-        } catch {
-          /* try the workspace registry below */
-        }
-        try {
-          const registry = (ctx as unknown as { get?: (name: string) => unknown }).get?.('workspaceRegistry') as
-            | { list?: () => Array<{ path?: unknown }> }
-            | undefined
-          const workspaces = registry?.list?.()
-          if (Array.isArray(workspaces)) {
-            for (const workspace of workspaces) {
-              if (typeof workspace.path === 'string' && workspace.path.length > 0) return workspace.path
-            }
-          }
-        } catch {
-          /* no registry: CodexChatService falls back to process.cwd() */
-        }
-        return undefined
-      },
-      ...(ctx.logger === undefined ? {} : { logger: ctx.logger }),
-    })
-    const effect = (ctx as unknown as { effect?: (callback: () => unknown) => unknown }).effect
-    if (typeof effect === 'function') effect(() => () => { void service.dispose() })
-    registerCodexChatRoutes(ctx, service, ctx.logger)
-  }
-
-  // The Muse chat page uses the same browser/HTTP surface but its own host
-  // service, backed by the official @muse-code/sdk (MSP) over `muse serve`.
-  if (settings.museEnabled && typeof (ctx as unknown as { inject?: unknown }).inject === 'function') {
-    const museService = new MuseChatService({
-      museCommand: settings.museCommand,
-      defaultApprovalPolicy: 'onRequest',
-      resolveWorkspace: () => {
-        try {
-          const value = (ctx as unknown as { get?: (name: string) => unknown }).get?.('workingDirectory') as
-            | { get?: () => unknown }
-            | undefined
-          const cwd = value?.get?.()
-          return typeof cwd === 'string' ? cwd : undefined
-        } catch {
-          /* try the workspace registry below */
-        }
-        try {
-          const registry = (ctx as unknown as { get?: (name: string) => unknown }).get?.('workspaceRegistry') as
-            | { list?: () => Array<{ path?: unknown }> }
-            | undefined
-          const workspaces = registry?.list?.()
-          if (Array.isArray(workspaces)) {
-            for (const workspace of workspaces) {
-              if (typeof workspace.path === 'string' && workspace.path.length > 0) return workspace.path
-            }
-          }
-        } catch {
-          /* fall through */
-        }
-        return undefined
-      },
-      ...(ctx.logger === undefined ? {} : { logger: ctx.logger }),
-    })
-    const effect = (ctx as unknown as { effect?: (callback: () => unknown) => unknown }).effect
-    if (typeof effect === 'function') effect(() => () => { void museService.dispose() })
-    registerMuseChatRoutes(ctx, museService, ctx.logger)
-  }
+  // Chat pages are browser surfaces: only profiles with a webServer and an
+  // inject-capable context need the host services (and their state files).
+  // The provider registry keeps the single "Agent 会话" entry extensible.
+  registerChatProviders(ctx, settings, ctx.logger)
 
   if (settings.codexEnabled) {
     registerTool(ctx, defineTool({

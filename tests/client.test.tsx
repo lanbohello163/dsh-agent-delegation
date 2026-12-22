@@ -2,7 +2,7 @@
 import * as React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CodexChatPage, MuseChatPage } from '../src/client/index.js'
+import { AgentsPage, CodexChatPage, MuseChatPage } from '../src/client/index.js'
 
 class FakeEventSource {
   static instances: FakeEventSource[] = []
@@ -87,6 +87,7 @@ function response(snapshot: Record<string, unknown>): Response {
 beforeEach(() => {
   calls.length = 0
   FakeEventSource.instances = []
+  try { localStorage.clear() } catch { /* opaque origin */ }
   stateSnapshot = baseSnapshot()
   ;(globalThis as { EventSource?: unknown }).EventSource = FakeEventSource
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -284,5 +285,27 @@ describe('Codex chat page', () => {
     expect(within(dialog).queryByLabelText('沙箱')).toBeNull()
     const approvalSelect = within(dialog).getByLabelText('审批模式') as HTMLSelectElement
     expect([...approvalSelect.options].map(option => option.value)).toEqual(['onRequest', 'promptUnmatched', 'allowAll', 'denyUnmatched'])
+  })
+
+  it('uses one Agents entry: switch providers and create a new session with either provider', async () => {
+    render(React.createElement(AgentsPage))
+    expect(await screen.findByText('PONG')).toBeTruthy()
+    expect(screen.getByText('Agent 会话', { selector: '.ad-brand' })).toBeTruthy()
+    const codexTab = screen.getByRole('tab', { name: 'Codex' })
+    const museTab = screen.getByRole('tab', { name: 'Muse' })
+    expect(codexTab.getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(museTab)
+    await waitFor(() => expect(calls.some(call => call.url.includes('/muse/state'))).toBe(true))
+    expect(await screen.findByLabelText('Muse 模型')).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Muse' }).getAttribute('aria-selected')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: /新对话/ }))
+    const menu = await screen.findByRole('menu', { name: '新建会话' })
+    expect(within(menu).getByRole('menuitem', { name: /与 Codex 新对话/ })).toBeTruthy()
+    expect(within(menu).getByRole('menuitem', { name: /与 Muse 新对话/ })).toBeTruthy()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /与 Codex 新对话/ }))
+    await waitFor(() => expect(calls.some(call => (call.url === 'http://localhost:3000/plugins/dsh-agent-delegation/action' || call.url.endsWith('/plugins/dsh-agent-delegation/action')) && call.body.action === 'newThread')).toBe(true))
+    expect(await screen.findByLabelText('Codex 模型')).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Codex' }).getAttribute('aria-selected')).toBe('true')
   })
 })
