@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm test:coverage
+      - name: Verify published package contents
+        run: |
+          pnpm pack
+          node -e "const fs=require('node:fs'),cp=require('node:child_process');const tgz=fs.readdirSync('.').find(f=>f.endsWith('.tgz'));const out=cp.execFileSync('tar',['-tzf',tgz],{encoding:'utf8'});for(const f of ['package/lib/index.js','package/cordis.patch.yml','package/locale/zh.json','package/locale/en.json','package/icon.svg','package/README.zh.md']){if(!out.includes(f)){console.error('missing '+f);process.exit(1)}}console.log('tarball entries verified')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/lcov.info

@@ -1,0 +1,20 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="delegation-left" x1="3" y1="8" x2="14" y2="20" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5B8DEF"/>
+      <stop offset="1" stop-color="#3B5FC7"/>
+    </linearGradient>
+    <linearGradient id="delegation-right" x1="22" y1="16" x2="33" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F2B25C"/>
+      <stop offset="1" stop-color="#D9822B"/>
+    </linearGradient>
+  </defs>
+  <rect x="3.5" y="7.5" width="11" height="11" rx="3" fill="url(#delegation-left)"/>
+  <circle cx="9" cy="13" r="2.2" fill="#FFFFFF" fill-opacity="0.92"/>
+  <rect x="21.5" y="17.5" width="11" height="11" rx="3" fill="url(#delegation-right)"/>
+  <circle cx="27" cy="23" r="2.2" fill="#FFFFFF" fill-opacity="0.92"/>
+  <path d="M14.5 12.2C18.6 12.2 20.2 14.4 21 17.4" stroke="#6F8FB8" stroke-width="1.9" stroke-linecap="round"/>
+  <path d="M21.7 15.6L21.2 18.6L18.3 17.8" stroke="#6F8FB8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M21.5 24.8C17.4 24.8 15.8 22.6 15 19.6" stroke="#8A9BB3" stroke-width="1.9" stroke-linecap="round" stroke-dasharray="1.6 3.1"/>
+  <path d="M14.3 21.4L14.8 18.4L17.7 19.2" stroke="#8A9BB3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

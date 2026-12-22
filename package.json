@@ -1,0 +1,81 @@
+{
+  "name": "dsh-agent-delegation",
+  "version": "0.1.0",
+  "description": "Delegate tasks from DeepSeek Harness to external coding agents (OpenAI Codex CLI, Meta Muse Code) through their official CLIs and SDKs.",
+  "license": "MIT",
+  "author": "lanbohello163",
+  "homepage": "https://github.com/lanbohello163/dsh-agent-delegation#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lanbohello163/dsh-agent-delegation.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lanbohello163/dsh-agent-delegation/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "codex",
+    "muse",
+    "agent-delegation"
+  ],
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "lib",
+    "locale/*.json",
+    "LICENSE",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh.md",
+    "CHANGELOG.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "scripts": {
+    "build": "node scripts/clean-lib.mjs && tsup && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "release": "node scripts/release.mjs",
+    "release:notes": "node scripts/release-notes.mjs"
+  },
+  "dependencies": {
+    "@muse-code/sdk": "1.5.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "~3.20.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/schemastery": "~3.20.1",
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "4.1.12",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}
