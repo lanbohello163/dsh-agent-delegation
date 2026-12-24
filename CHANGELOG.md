@@ -3,6 +3,14 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。每个版本在 `CHANGELOG.md` 中对应一个 `## [x.y.z]` 小节，
 发布工作流会把它提取为 GitHub Release 的说明。
 
+## [0.3.5] - 2026-12-24
+
+### Fixed — DSH 0.4 compatibility
+- **支持 DSH `0.4.0-alpha.1`**：`engines.dsh` 由 `^0.3.0-rc.2` 放宽为 `^0.3.0-rc.2 || ^0.4.0-alpha.1`，peer 依赖范围同步放宽。此前旧范围不匹配 0.4，DSH 升级后会跳过整个 bundle：**Agent 会话** 入口、`codex_delegate` 与 `muse_delegate` 都会消失（插件页仍显示已启用）。
+- **适配 DSH 0.4 workspace 存储域 v3**：默认工作区解析不再依赖已移除的 `Workspace.path`，改为 `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`；没有可用工作区时再回退 `workingDirectory.defaultDirectory` / 进程 cwd。
+- 默认工作区解析顺序：页面保存的目录 → `defaultWorkspace` → 已登记工作区列表第一项（0.4 由 environment 解析）→ `workingDirectory.defaultDirectory` → 进程 cwd。
+- 新增 `tests/chat-providers.test.ts` 覆盖 0.4 环境目录解析与回退；测试 84 条通过。
+
 ## [0.3.4] - 2026-12-22
 
 ### Changed

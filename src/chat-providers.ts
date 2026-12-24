@@ -51,24 +51,51 @@ export const CHAT_PROVIDERS: readonly ChatProviderDescriptor[] = [
   },
 ]
 
-/** Resolve the default workspace for the chat pages from the DSH context. */
+/**
+ * Resolve the default workspace for the chat pages from the DSH context.
+ *
+ * DSH 0.4 removed `Workspace.path` (the directory now lives in the workspace's
+ * default environment, `workspaceRegistry.environments.mainDirectory`) and
+ * `workingDirectory.get()` takes a Session. The plugin page has no Session, so
+ * after the registered workspaces it falls back to the service's
+ * `defaultDirectory` (its session-less deployment directory).
+ */
 export function resolveDshWorkspace(ctx: unknown): string | undefined {
   const getters = ctx as { get?: (name: string) => unknown }
+  let workingDirectory: { defaultDirectory?: unknown; get?: (session?: unknown) => unknown } | undefined
   try {
-    const value = getters.get?.('workingDirectory') as { get?: () => unknown } | undefined
-    const cwd = value?.get?.()
+    workingDirectory = getters.get?.('workingDirectory') as typeof workingDirectory
+    const cwd = workingDirectory?.get?.()
     if (typeof cwd === 'string' && cwd.length > 0) return cwd
   } catch {
     /* try the workspace registry below */
   }
   try {
-    const registry = getters.get?.('workspaceRegistry') as { list?: () => Array<{ path?: unknown }> } | undefined
+    const registry = getters.get?.('workspaceRegistry') as {
+      list?: () => Array<{ path?: unknown; defaultEnvironmentId?: unknown }>
+      environments?: { mainDirectory?: (environmentId: string) => unknown }
+    } | undefined
     const workspaces = registry?.list?.()
     if (Array.isArray(workspaces)) {
       for (const workspace of workspaces) {
         if (typeof workspace.path === 'string' && workspace.path.length > 0) return workspace.path
+        const environmentId = workspace.defaultEnvironmentId
+        if (typeof environmentId === 'string' && environmentId.length > 0) {
+          try {
+            const directory = registry?.environments?.mainDirectory?.(environmentId)
+            if (typeof directory === 'string' && directory.length > 0) return directory
+          } catch {
+            /* try the next workspace */
+          }
+        }
       }
     }
+  } catch {
+    /* fall through */
+  }
+  try {
+    const directory = workingDirectory?.defaultDirectory
+    if (typeof directory === 'string' && directory.length > 0) return directory
   } catch {
     /* fall through */
   }

@@ -132,11 +132,13 @@ The default workspace is resolved in this order (first wins):
 
 1. the directory chosen and saved in the **新建会话** dialog (Codex: `~/.dsh/agent-delegation-codex.json`; Muse: `~/.dsh/agent-delegation-muse.json`);
 2. the plugin config `defaultWorkspace` (set an absolute path under DSH Plugins → **Codex 会话与外部 Agent**);
-3. the DSH session's current `workingDirectory`;
-4. the **most recent** registered DSH workspace (the first item from `workspaceRegistry.list()`);
+3. the **most recent** registered DSH workspace (the first item from `workspaceRegistry.list()`); since DSH 0.4 its directory comes from `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`, while DSH 0.3 still reads `workspace.path`;
+4. DSH's default working directory: `workingDirectory.get()` (it may throw without a session argument and is then skipped) → `workingDirectory.defaultDirectory`;
 5. the process cwd.
 
-Without 1 or 2 the page falls to step 4. That is why you saw `D:\projects\2.28`: it was the newest workspace in DSH's registry (created/updated 2026-12-22 01:45 UTC), not a hardcoded path. To pin a project, enter it once in the 新建会话 dialog (remembered per agent) or set `defaultWorkspace` in the plugin config (applies to all agent pages).
+Without 1 or 2 the page falls to step 3. That is why you saw `D:\projects\2.28`: it was the newest workspace in DSH's registry (created/updated 2026-12-22 01:45 UTC), not a hardcoded path. To pin a project, enter it once in the 新建会话 dialog (remembered per agent) or set `defaultWorkspace` in the plugin config (applies to all agent pages).
+
+> **DSH 0.4 compatibility**: since 0.3.5 the plugin supports DSH `0.3.x` and `0.4.x`. DSH 0.4 bumps the workspace storage domain to v3 and removes `Workspace.path`, so the default workspace resolves through `defaultEnvironmentId` as described above; `engines.dsh` is now `^0.3.0-rc.2 || ^0.4.0-alpha.1`.
 
 ## Usage
 

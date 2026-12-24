@@ -132,11 +132,13 @@ dsh plugin --profile desktop add D:\projects\dsh-agent-delegation
 
 1. 「新建会话」对话框里选择并保存过的工作区（Codex 存在 `~/.dsh/agent-delegation-codex.json`，Muse 存在 `~/.dsh/agent-delegation-muse.json`）；
 2. 插件配置 `defaultWorkspace`（在 DSH 插件 → **Codex 会话与外部 Agent** 的配置里填绝对路径）；
-3. DSH 当前会话的 `workingDirectory`；
-4. DSH 已登记工作区列表里**最新的一个**（`workspaceRegistry.list()` 返回顺序的第一项）；
+3. DSH 已登记工作区列表里**最新（排最前）的一个**（`workspaceRegistry.list()` 返回顺序的第一项）。DSH 0.4 起读取 `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`；DSH 0.3 仍读 `workspace.path`；
+4. DSH 的默认工作目录：`workingDirectory.get()`（无会话参数时可能抛错，会被跳过）→ `workingDirectory.defaultDirectory`；
 5. 进程当前目录。
 
-没有设置 1、2 时，页面会落到第 4 步。你之前看到 `D:\projects\2.28` 就是这个原因——它是当时 DSH 工作区列表中最新的项目（2026-12-22 01:45 UTC 创建/更新），不是写死的。要固定成某个项目：新建会话时在对话框里填一次（该 Agent 会记住），或在插件配置里填 `defaultWorkspace`（对所有 Agent 页面生效）。
+没有设置 1、2 时，页面会落到第 3 步。你之前看到 `D:\projects\2.28` 就是这个原因——它是当时 DSH 工作区列表中最新的项目（2026-12-22 01:45 UTC 创建/更新），不是写死的。要固定成某个项目：新建会话时在对话框里填一次（该 Agent 会记住），或在插件配置里填 `defaultWorkspace`（对所有 Agent 页面生效）。
+
+> **DSH 0.4 兼容**：0.3.5 起同时支持 DSH `0.3.x` 与 `0.4.x`。DSH 0.4 的 workspace 存储域升到 v3、移除了 `Workspace.path`，默认工作区改按 `defaultEnvironmentId` 解析（见上）；`engines.dsh` 已相应放宽为 `^0.3.0-rc.2 || ^0.4.0-alpha.1`。
 
 ## 使用
 

@@ -17,7 +17,15 @@ export interface ChatProviderDescriptor {
     registerRoutes: (ctx: unknown, service: ChatRouteServiceLike, logger?: CodexLoggerLike) => void;
 }
 export declare const CHAT_PROVIDERS: readonly ChatProviderDescriptor[];
-/** Resolve the default workspace for the chat pages from the DSH context. */
+/**
+ * Resolve the default workspace for the chat pages from the DSH context.
+ *
+ * DSH 0.4 removed `Workspace.path` (the directory now lives in the workspace's
+ * default environment, `workspaceRegistry.environments.mainDirectory`) and
+ * `workingDirectory.get()` takes a Session. The plugin page has no Session, so
+ * after the registered workspaces it falls back to the service's
+ * `defaultDirectory` (its session-less deployment directory).
+ */
 export declare function resolveDshWorkspace(ctx: unknown): string | undefined;
 /**
  * Create every enabled chat provider service, wire its dispose lifecycle and
