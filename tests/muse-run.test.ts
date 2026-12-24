@@ -154,7 +154,7 @@ describe('runMuse', () => {
 })
 
 describe('resolveMuseBinary', () => {
-  it('maps the official Windows muse.cmd shim to its versioned native binary', () => {
+  it.runIf(process.platform === 'win32')('maps the official Windows muse.cmd shim to its versioned native binary', () => {
     const dir = tempDir('fake-muse-shim-')
     writeFileSync(join(dir, '.muse-version'), '1.5.1-R11278.1\n', 'utf8')
     const native = join(dir, 'muse-bin-1.5.1-R11278.1.exe')
@@ -163,7 +163,7 @@ describe('resolveMuseBinary', () => {
     expect(resolveMuseBinary(join(dir, 'muse.cmd'))).toBe(native)
   })
 
-  it('falls back to the newest muse-bin-*.exe when .muse-version is missing', () => {
+  it.runIf(process.platform === 'win32')('falls back to the newest muse-bin-*.exe when .muse-version is missing', () => {
     const dir = tempDir('fake-muse-scan-')
     const older = join(dir, 'muse-bin-1.4.0-R1.exe')
     const newer = join(dir, 'muse-bin-1.5.0-R2.exe')

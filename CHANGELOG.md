@@ -10,6 +10,7 @@
 - **适配 DSH 0.4 workspace 存储域 v3**：默认工作区解析不再依赖已移除的 `Workspace.path`，改为 `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`；没有可用工作区时再回退 `workingDirectory.defaultDirectory` / 进程 cwd。
 - 默认工作区解析顺序：页面保存的目录 → `defaultWorkspace` → 已登记工作区列表第一项（0.4 由 environment 解析）→ `workingDirectory.defaultDirectory` → 进程 cwd。
 - 新增 `tests/chat-providers.test.ts` 覆盖 0.4 环境目录解析与回退；测试 84 条通过。
+- 修正 tests/muse-run.test.ts 中两个 Windows 专用的 `muse.cmd` 解析用例在 Linux CI 上误跑导致失败的问题（改用 `it.runIf(process.platform === 'win32')`）；首次把本仓库推上 GitHub 后由 CI 暴露。
 
 ## [0.3.4] - 2026-12-22
 
